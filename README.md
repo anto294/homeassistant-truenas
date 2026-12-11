@@ -6,7 +6,6 @@
 [![Downloads](https://img.shields.io/github/downloads/anto294/homeassistant-truenas/total?style=plastic)](https://github.com/anto294/homeassistant-truenas/releases)
 [![GitHub stars](https://img.shields.io/github/stars/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/stargazers)
 [![Open issues](https://img.shields.io/github/issues/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/issues)
-[![License](https://img.shields.io/github/license/anto294/homeassistant-truenas?style=plastic)](LICENSE)
 
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5?style=plastic&logo=homeassistant&logoColor=white)](#requirements)
 [![TrueNAS](https://img.shields.io/badge/TrueNAS%20SCALE-25.04%2B-0095D5?style=plastic&logo=truenas&logoColor=white)](#supported-truenas-versions)

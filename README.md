@@ -17,6 +17,8 @@
 
 Targets the versioned JSON-RPC API of **TrueNAS 25.04 and later**, including 25.10 and 27.0. It keeps working after an in-place TrueNAS upgrade without reconfiguration.
 
+If TrueNAS Link is useful to you, please ⭐ [star the repository](https://github.com/anto294/homeassistant-truenas) and consider [supporting the project](#support-the-project).
+
 > [!NOTE]
 > TrueNAS Link started as a fork of [tomaae/homeassistant-truenas](https://github.com/tomaae/homeassistant-truenas). It is a separate integration with its own `truenas_link` domain, so please report problems [here](https://github.com/anto294/homeassistant-truenas/issues), not upstream. See [Differences from upstream](#differences-from-upstream).
 
@@ -39,6 +41,7 @@ Targets the versioned JSON-RPC API of **TrueNAS 25.04 and later**, including 25.
 - [Migrating from version 1.x or from the upstream integration](#migrating-from-version-1x-or-from-the-upstream-integration)
 - [Differences from upstream](#differences-from-upstream)
 - [Quality scale](#quality-scale)
+- [Support the project](#support-the-project)
 - [Credits and license](#credits-and-license)
 
 ## What you can do with it
@@ -402,6 +405,23 @@ Other choices behind the table:
 - **No dependencies of its own.** The connection uses the web session of Home Assistant (`inject-websession`), so the rules on dependencies (`dependency-transparency`, `async-dependency`) do not apply.
 - **Strict typing (`strict-typing`)** is checked with mypy in CI, because the file the rule names only exists in core.
 - **No conditions, triggers or event subscriptions**, so `docs-conditions`, `docs-triggers` and `entity-event-setup` do not apply.
+
+## Support the project
+
+TrueNAS Link is built and maintained in my spare time. Every TrueNAS release can rename or remove API methods, so keeping the integration working takes steady work: reading the API changes, testing against real systems and fixing what breaks, often before most users upgrade.
+
+If it saves you time or helps keep your NAS safe, here is how you can help:
+
+- ⭐ **Star the repository** on [GitHub](https://github.com/anto294/homeassistant-truenas). It costs nothing and helps other Home Assistant users find it.
+- ☕ **Buy me a coffee.** A small donation pays for test hardware and the time it takes to support new TrueNAS releases.
+
+  [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-anto294-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anto294)
+
+- 🐛 **Report problems and ideas** in the [issues](https://github.com/anto294/homeassistant-truenas/issues). Include your TrueNAS and Home Assistant versions and the [diagnostics](#troubleshooting).
+- 🌍 **Improve a translation** or add a new language (see [Translations](#translations)).
+- 💬 **Spread the word** in the Home Assistant and TrueNAS communities.
+
+Thank you to everyone who already supports the project!
 
 ## Credits and license
 

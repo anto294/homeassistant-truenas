@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 
 import pytest
 from homeassistant.core import valid_entity_id
@@ -48,9 +49,10 @@ def _allowed_device_info_keys() -> set[str]:
     """Return the DeviceInfo keys the installed Home Assistant accepts.
 
     Up to 2026.x a device info had to fit one of DEVICE_INFO_TYPES; later
-    releases only accept the keys of the DeviceInfo TypedDict.
+    releases only accept the fields of the DeviceInfo dataclass. Its TypedDict
+    key attributes are deprecated since 2026.12.
     """
-    keys = set(dr.DeviceInfo.__required_keys__ | dr.DeviceInfo.__optional_keys__)
+    keys = {field.name for field in dataclasses.fields(dr.DeviceInfo)}
     if types := getattr(dr, "DEVICE_INFO_TYPES", None):
         keys &= types["primary"]
     return keys
@@ -101,10 +103,11 @@ def _coordinator():
 def test_child_device_info_is_valid_for_installed_ha(ha_group):
     """Child device info only uses keys the installed HA accepts, none deprecated."""
     info = _entity(ha_group).device_info
+    keys = set(info.as_dict())
 
-    assert set(info.keys()) <= _allowed_device_info_keys()
-    assert not set(info.keys()) & _deprecated_device_info_keys()
-    assert not {key for key in info.keys() if key.startswith("default_")}
+    assert keys <= _allowed_device_info_keys()
+    assert not keys & _deprecated_device_info_keys()
+    assert not {key for key in keys if key.startswith("default_")}
     assert info.name == ha_group
     assert info.model == "TRUENAS-MINI-3.0-XL+"
     assert info.manufacturer == "iXsystems"
@@ -116,21 +119,21 @@ def test_child_links_its_parent_by_device_id():
     info = _entity("VMs").device_info
 
     assert info.via_device_id == SYSTEM_DEVICE_ID
-    assert "via_device" not in info
+    assert "via_device" not in info.as_dict()
 
 
 def test_system_device_info_is_unchanged():
     """The System device keeps its identifiers, version and URL."""
     info = _entity("System").device_info
 
-    assert set(info.keys()) <= _allowed_device_info_keys()
+    assert set(info.as_dict()) <= _allowed_device_info_keys()
     assert info == entity_module.system_device_info(_coordinator())
     assert info.identifiers == {("truenas_link", "TrueNAS_nas")}
     assert info.connections == {("truenas_link", "TrueNAS_nas")}
     assert info.name == "System"
     assert info.sw_version == "25.10.1"
     assert info.configuration_url == "https://truenas.lan"
-    assert "via_device" not in info and "via_device_id" not in info
+    assert not {"via_device", "via_device_id"} & set(info.as_dict())
 
 
 def test_setup_registers_system_device_before_platforms(monkeypatch):

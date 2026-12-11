@@ -11,7 +11,6 @@
 
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5?style=plastic&logo=homeassistant&logoColor=white)](#requirements)
 [![TrueNAS](https://img.shields.io/badge/TrueNAS%20SCALE-25.04%2B-0095D5?style=plastic&logo=truenas&logoColor=white)](#supported-truenas-versions)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?style=plastic&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anto294)
 
 [TrueNAS](https://www.truenas.com/) is an operating system for network-attached storage, built on OpenZFS. This integration lets you monitor and control a TrueNAS SCALE system from Home Assistant: pools, datasets, disks, services, apps, virtual machines, containers, cloud sync, replication and snapshot tasks, and system updates.
 

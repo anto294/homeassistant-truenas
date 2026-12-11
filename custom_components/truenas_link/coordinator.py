@@ -1052,7 +1052,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "name", "default": "unknown"},
                 {"name": "pool", "default": "unknown"},
                 {"name": "mountpoint", "default": "unknown"},
-                {"name": "comments", "source": "comments/parsed", "default": ""},
                 {
                     "name": "deduplication",
                     "source": "deduplication/parsed",

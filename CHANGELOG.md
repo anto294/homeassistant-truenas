@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- **Tried on the final TrueNAS 27.0.0 release** on a real system, after the
+  27.0.0-RC.1 of 2.2.0. Every API method the integration uses was checked against
+  the 27.0 API reference, and nothing needs to change.
+
 ## [2.2.0] - 2026-11-06
 
 The first stable release since 2.1.0. It collects 2.1.1b1, 2.2.0b1, 2.2.0b2 and 2.2.0b3,

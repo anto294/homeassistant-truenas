@@ -3,7 +3,15 @@
 [![GitHub release](https://img.shields.io/github/v/release/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/releases)
 [![Marketplace catalog](https://img.shields.io/badge/Marketplace-hacs%2Fdefault-41BDF5.svg?style=plastic)](https://github.com/hacs/default)
 [![CI](https://img.shields.io/github/actions/workflow/status/anto294/homeassistant-truenas/ci.yml?style=plastic)](https://github.com/anto294/homeassistant-truenas/actions)
-![Downloads](https://img.shields.io/github/downloads/anto294/homeassistant-truenas/total?style=plastic)
+[![Downloads](https://img.shields.io/github/downloads/anto294/homeassistant-truenas/total?style=plastic)](https://github.com/anto294/homeassistant-truenas/releases)
+[![GitHub stars](https://img.shields.io/github/stars/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/stargazers)
+[![Open issues](https://img.shields.io/github/issues/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/issues)
+[![Last commit](https://img.shields.io/github/last-commit/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/commits/master)
+[![License](https://img.shields.io/github/license/anto294/homeassistant-truenas?style=plastic)](LICENSE)
+
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5?style=plastic&logo=homeassistant&logoColor=white)](#requirements)
+[![TrueNAS](https://img.shields.io/badge/TrueNAS%20SCALE-25.04%2B-0095D5?style=plastic&logo=truenas&logoColor=white)](#supported-truenas-versions)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-support-FFDD00?style=plastic&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anto294)
 
 [TrueNAS](https://www.truenas.com/) is an operating system for network-attached storage, built on OpenZFS. This integration lets you monitor and control a TrueNAS SCALE system from Home Assistant: pools, datasets, disks, services, apps, virtual machines, containers, cloud sync, replication and snapshot tasks, and system updates.
 

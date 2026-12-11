@@ -7,11 +7,22 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-11
+
+A maintenance release for the final TrueNAS 27.0.0.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+
 ### Changed
 
 - **Tried on the final TrueNAS 27.0.0 release** on a real system, after the
   27.0.0-RC.1 of 2.2.0. Every API method the integration uses was checked against
   the 27.0 API reference, and nothing needs to change.
+- The comments of datasets are no longer read from TrueNAS. No entity or attribute
+  showed them, and TrueNAS 27.0 moved them elsewhere in its answer.
 
 ## [2.2.0] - 2026-11-06
 
@@ -725,7 +736,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/anto294/homeassistant-truenas/compare/v2.1.0...v2.2.0
 [2.2.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0b2...v2.2.0b3
 [2.2.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0b1...v2.2.0b2

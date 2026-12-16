@@ -10,6 +10,8 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5?style=plastic&logo=homeassistant&logoColor=white)](#requirements)
 [![TrueNAS](https://img.shields.io/badge/TrueNAS%20SCALE-25.04%2B-0095D5?style=plastic&logo=truenas&logoColor=white)](#supported-truenas-versions)
 
+**Website:** [drsprojects.app/truenas-link](https://drsprojects.app/truenas-link/) · **Docs:** [docs.drsprojects.app/truenas-link](https://docs.drsprojects.app/truenas-link/)
+
 [TrueNAS](https://www.truenas.com/) is an operating system for network-attached storage, built on OpenZFS. This integration lets you monitor and control a TrueNAS SCALE system from Home Assistant: pools, datasets, disks, services, apps, virtual machines, containers, cloud sync, replication and snapshot tasks, and system updates.
 
 Targets the versioned JSON-RPC API of **TrueNAS 25.04 and later**, including 25.10 and 27.0. It keeps working after an in-place TrueNAS upgrade without reconfiguration.

@@ -420,6 +420,7 @@ If it saves you time or helps keep your NAS safe, here is how you can help:
 
 - 🐛 **Report problems and ideas** in the [issues](https://github.com/anto294/homeassistant-truenas/issues). Include your TrueNAS and Home Assistant versions and the [diagnostics](#troubleshooting).
 - 🌍 **Improve a translation** or add a new language (see [Translations](#translations)).
+- 🔧 **Send a pull request.** [CONTRIBUTING.md](CONTRIBUTING.md) has the rules that every change follows.
 - 💬 **Spread the word** in the Home Assistant and TrueNAS communities.
 
 Thank you to everyone who already supports the project!

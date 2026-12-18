@@ -48,6 +48,7 @@ Many people run this integration, and a release reaches all of them through the 
   The ruleset asks for no approving review, because GitHub does not count an author's approval of their own pull request and the project has one maintainer. The review is due all the same.
 - **Never merge on a red check**, even one the change did not cause. Fix it first, in its own pull request.
 - **One change per commit**, with a detailed message in English. Pull requests are merged with a merge commit or a rebase, never squashed, so each commit stays in `master`.
+- **Delete a branch when it is no longer needed.** GitHub deletes the branch of a pull request when it is merged; delete the local one too. Before deleting any other branch, check that `master` contains it (`git merge-base --is-ancestor <branch> origin/master`). If it does not, ask.
 - **Only state what was checked.** "Tried on a real system" needs someone who ran that version on that system. A check against the API docs is called that.
 - **A merge to `master` and a release need the maintainer's go-ahead**, each time. Release only from a `master` whose checks are green.
 
@@ -97,6 +98,7 @@ Many people run this integration, and a release reaches all of them through the 
   - refuses force pushes and deleting the branch.
 
   The checks are matched by job name. When a job is renamed, or the oldest supported Home Assistant changes, the pull request that does it cannot be merged until the ruleset has the new name: it would wait for a check that never runs.
+- **Merged branches are deleted automatically** (`delete_branch_on_merge` in the repository settings), so the repository only holds `master` and the branches of open pull requests.
 - **`.github/FUNDING.yml`** gives the repository its Sponsor button (Buy Me a Coffee).
 
 ## Development commands

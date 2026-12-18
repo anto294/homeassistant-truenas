@@ -137,6 +137,26 @@ def test_rejected_login_closes_the_socket():
     assert not api.connected()
 
 
+@pytest.mark.parametrize(
+    ("result", "expected", "error"),
+    [
+        (True, True, ""),
+        (False, False, "invalid_key"),
+        (None, False, "invalid_key"),
+        ("yes", True, ""),
+    ],
+)
+def test_connect_returns_the_login_result_as_a_bool(result, expected, error):
+    """connect() and connected() give a real bool, whatever TrueNAS answers."""
+    api, connect = _api_with(FakeWebSocket(_login(result)))
+
+    with connect:
+        assert api.connect() is expected
+
+    assert api.connected() is expected
+    assert api.error == error
+
+
 def test_login_exception_closes_the_socket():
     """A login that raises, here on a reply without a result, leaves nothing open."""
     ws = FakeWebSocket(lambda request: {"id": request["id"]})

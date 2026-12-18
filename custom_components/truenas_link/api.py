@@ -150,7 +150,7 @@ class TrueNASAPI(object):
                 await self._ws.send_str(json.dumps(payload))
                 message = await self._receive()
                 data = json.loads(message)
-                self._connected = data["result"]
+                self._connected = bool(data["result"])
                 if not self._connected:
                     self._error = "invalid_key"
                     await self.disconnect()

@@ -1,13 +1,16 @@
 name: Merge conflicts
 
 on:
-  # A push to master can make open pull requests conflict.
+  # A push to master can make open pull requests conflict. Each run checks
+  # every open pull request, so this also labels the ones opened or updated
+  # since the last push.
+  #
+  # There is no pull request trigger. Labelling a pull request from a fork
+  # needs pull_request_target, which GitHub blocks by default on public
+  # repositories: each run ended in a startup failure. GitHub shows conflicts
+  # on the pull request page anyway, so this does not turn that policy off.
   push:
     branches: [master]
-  # pull_request_target so the label can also be set on pull requests from
-  # forks. Safe here: the workflow never checks out or runs PR code.
-  pull_request_target:
-    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read

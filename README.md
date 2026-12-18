@@ -4,7 +4,7 @@
 [![Marketplace catalog](https://img.shields.io/badge/Marketplace-hacs%2Fdefault-41BDF5.svg?style=plastic)](https://github.com/hacs/default)
 [![CI](https://img.shields.io/github/actions/workflow/status/anto294/homeassistant-truenas/ci.yml?style=plastic)](https://github.com/anto294/homeassistant-truenas/actions)
 [![Downloads](https://img.shields.io/github/downloads/anto294/homeassistant-truenas/total?style=plastic)](https://github.com/anto294/homeassistant-truenas/releases)
-[![GitHub stars](https://img.shields.io/github/stars/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas)
 [![Open issues](https://img.shields.io/github/issues/anto294/homeassistant-truenas?style=plastic)](https://github.com/anto294/homeassistant-truenas/issues)
 
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11%2B-41BDF5?style=plastic&logo=homeassistant&logoColor=white)](#requirements)
@@ -149,11 +149,11 @@ If TrueNAS reports no value for a sensor, its state is unknown, not 0. A value o
 | System | Alerts | sensor | Active TrueNAS alerts; the messages are an attribute |
 | System | Critical alerts | binary sensor | On for an alert of level CRITICAL or above |
 | System | Reboot required | binary sensor | The reasons are an attribute |
-| Pools | Healthy | binary sensor | One per pool, including `boot-pool` |
-| Pools | Free space | sensor | |
-| Pools | Scan | sensor | `idle`, `scrubbing`, `paused` or `resilvering`; target for the scrub actions |
-| Pools | Last scrub | sensor | When the last scrub finished. Unknown after a Home Assistant restart until a finished scrub is the pool's latest scan again |
-| Pools | Errors | sensor | ZFS read, write and checksum errors of the pool's disks |
+| System | Pool healthy | binary sensor | One per pool, including `boot-pool` |
+| System | Pool free space | sensor | One per pool |
+| System | Pool scan | sensor | One per pool. `idle`, `scrubbing`, `paused` or `resilvering`; target for the scrub actions |
+| System | Pool last scrub | sensor | One per pool. When the last scrub finished. Unknown after a Home Assistant restart until a finished scrub is the pool's latest scan again |
+| System | Pool errors | sensor | One per pool. ZFS read, write and checksum errors of the pool's disks |
 | Datasets | Used space | sensor | One per dataset; target for the snapshot action |
 | Disks | Temperature | sensor | One per disk |
 | Services | Running | binary sensor | One per TrueNAS service |
@@ -161,10 +161,12 @@ If TrueNAS reports no value for a sensor, its state is unknown, not 0. A value o
 | Apps | App update | update | |
 | VMs | Running | binary sensor | One per virtual machine |
 | Containers | Running | binary sensor | TrueNAS 27.0 and later |
-| Cloud sync | Status | sensor | One per cloud sync task |
+| Cloudsync | Status | sensor | One per cloud sync task |
 | Replication | Status | sensor | One per replication task; target for the run action |
 | Snapshot tasks | Status | sensor | One per periodic snapshot task |
 | Cron jobs | Enabled | switch | One per cron job. Disabled by default, Administrator only |
+
+Pools have no device of their own: their entities are on the **System** device and carry the name of the pool, such as `tank healthy`.
 
 Most entities expose extra details as attributes (for example pool scrub state, disk model and serial, dataset compression and quota, VM memory and vCPUs).
 
@@ -418,6 +420,7 @@ If it saves you time or helps keep your NAS safe, here is how you can help:
 
 - 🐛 **Report problems and ideas** in the [issues](https://github.com/anto294/homeassistant-truenas/issues). Include your TrueNAS and Home Assistant versions and the [diagnostics](#troubleshooting).
 - 🌍 **Improve a translation** or add a new language (see [Translations](#translations)).
+- 🔧 **Send a pull request.** [CONTRIBUTING.md](CONTRIBUTING.md) has the rules that every change follows.
 - 💬 **Spread the word** in the Home Assistant and TrueNAS communities.
 
 Thank you to everyone who already supports the project!

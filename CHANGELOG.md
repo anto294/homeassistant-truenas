@@ -7,6 +7,27 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-18
+
+A maintenance release. Nothing changes in how the integration works.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+
+### Changed
+
+- The README now calls TrueNAS by its current name, TrueNAS Community Edition,
+  which replaced SCALE with 25.04.
+- The README's entities table now shows the pool entities on the **System** device,
+  where they have always been, and names the **Cloudsync** device as Home Assistant
+  shows it.
+- The README links the project page and the documentation on drsprojects.app.
+- The answer to the login is now stored as true or false, so the strict type check
+  passes again with the latest mypy. Logging in works as before.
+- A new `CONTRIBUTING.md` explains how changes are proposed and reviewed.
+
 ## [2.2.1] - 2026-12-11
 
 A maintenance release for the final TrueNAS 27.0.0.
@@ -736,7 +757,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/anto294/homeassistant-truenas/compare/v2.1.0...v2.2.0
 [2.2.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0b2...v2.2.0b3

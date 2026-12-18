@@ -34,6 +34,23 @@ Check a method's name, parameters and return shape in these docs before adding o
 
 - **Quality scale**: `quality_scale.yaml` holds the state of each rule, up to Platinum. Tiers are assigned to integrations in core, so never claim an official one. The README's "Quality scale" section counts the rules and explains the choices, so keep it in step. An announcement proves nothing about a system: discovery only fills in the setup form, and never changes the address of an entry, which would send its key there.
 
+## Change rules
+
+Many people run this integration, and a release reaches all of them through the Marketplace. These rules apply to every change, however small (a README line, a badge, a test), and to everyone: contributors, the maintainer and Claude. `CONTRIBUTING.md` states them for contributors, so keep the two in step.
+
+- **No direct pushes to `master`.** Every change goes through a pull request from a branch. The "Protect master" ruleset on GitHub enforces this for administrators too (see "CI and repository settings").
+- **Every change is reviewed before it is merged.** The review is a step of its own, after the change is written:
+  1. Read the whole diff again, not only the lines that were meant to change.
+  2. Check each statement the change makes: an API method against the API docs, a sentence in the README or the changelog against what was really done.
+  3. Run black, flake8, mypy and the tests on the oldest supported and the latest Home Assistant.
+  4. Write the outcome on the pull request, with what was checked and what was not.
+
+  The ruleset asks for no approving review, because GitHub does not count an author's approval of their own pull request and the project has one maintainer. The review is due all the same.
+- **Never merge on a red check**, even one the change did not cause. Fix it first, in its own pull request.
+- **One change per commit**, with a detailed message in English. Pull requests are merged with a merge commit or a rebase, never squashed, so each commit stays in `master`.
+- **Only state what was checked.** "Tried on a real system" needs someone who ran that version on that system. A check against the API docs is called that.
+- **A merge to `master` and a release need the maintainer's go-ahead**, each time. Release only from a `master` whose checks are green.
+
 ## Adding a feature (typical flow)
 
 1. Check the method in the API docs (see above).
@@ -60,6 +77,27 @@ Check a method's name, parameters and return shape in these docs before adding o
 - The Marketplace, which is HACS built into Home Assistant 2026.11 and which reads the same `hacs/default` catalog and `hacs.json`, installs from the `truenas_link.zip` asset that `release.yml` attaches to each published GitHub release (`zip_release` in `hacs.json`). Publish a full GitHub release, not just a tag; mark betas as pre-releases. Tags are `vX.Y.Z` or `vX.Y.ZbN` (the release workflow rejects anything else). Every user-facing change gets an entry under `## [Unreleased]` in `CHANGELOG.md` (Keep a Changelog format); the release notes are that version's section, passed with `gh release create --notes-file`. README.md is the page the Marketplace shows (no `info.md`).
 - Keep `hacs.json` `homeassistant` at the oldest core that has every HA API the code uses.
 - Minimum HA version: 2026.11.0, Python 3.14. See `hacs.json` (`homeassistant`) and `Pipfile` (dev dependency). Do not lower it, and do not add code for older cores.
+
+## CI and repository settings
+
+- **Workflows** (`.github/workflows/`):
+  - `ci.yml`: black, flake8 and the JSON files; Bandit; hassfest; then the imports, the tests and mypy on the oldest supported and the latest Home Assistant.
+  - `codeql.yml`: CodeQL for Python and for the workflows.
+  - `hacs.yml`: the HACS validation, also once a day.
+  - `conflicts.yml`: labels the pull requests that conflict with `master`.
+  - `release.yml`: builds `truenas_link.zip` when a release is published.
+  - `stale.yml` and `lock.yml`: close and lock inactive issues and pull requests.
+  - Dependabot updates the actions once a week (`dependabot.yml`).
+- **CI tools are not pinned.** `ci.yml` installs the latest black, flake8, mypy and Bandit, and the latest Home Assistant in one of the two test jobs. A new release of any of them can turn CI red with no change here, as mypy 2.5.0 did. Fix the code then; do not pin the tool or silence the check.
+- **`conflicts.yml` runs on pushes to `master` only.** GitHub blocks `pull_request_target` by default on public repositories, and a workflow that uses it ends in a startup failure. Do not turn that policy off for a label: the action checks every open pull request on each run.
+- **The "Protect master" ruleset** (`gh api repos/anto294/homeassistant-truenas/rulesets`) has an empty bypass list, so it binds administrators. On `master` it:
+  - requires a pull request, with its review threads resolved, merged with a merge commit or a rebase;
+  - requires the branch to be up to date with `master`;
+  - requires these checks: `Lint (black, flake8, JSON)`, `Security (bandit)`, `Hassfest`, `Import and test (HA 2026.11.0)`, `Import and test (HA latest)`, `HACS validation`, `Analyze (python)`, `Analyze (actions)`;
+  - refuses force pushes and deleting the branch.
+
+  The checks are matched by job name. When a job is renamed, or the oldest supported Home Assistant changes, the pull request that does it cannot be merged until the ruleset has the new name: it would wait for a check that never runs.
+- **`.github/FUNDING.yml`** gives the repository its Sponsor button (Buy Me a Coffee).
 
 ## Development commands
 

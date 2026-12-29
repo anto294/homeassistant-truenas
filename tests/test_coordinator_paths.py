@@ -320,6 +320,40 @@ def test_vm_that_is_gone_keeps_its_last_values(run_in_hass, version):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    ("errname", "state"),
+    [
+        # The update server cannot be reached, which is no news about updates
+        ("ENETUNREACH", "on"),
+        ("ETIMEDOUT", "on"),
+        ("EFAULT", "on"),
+        # There is none, or it is installed and waits for a reboot
+        ("ENOPKG", "off"),
+        ("EREBOOTREQUIRED", "off"),
+    ],
+)
+def test_update_check_that_failed_on_truenas(run_in_hass, errname, state):
+    """TrueNAS answers, but says that it could not find out."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        coordinator = (await async_add_entry(hass)).runtime_data
+        assert hass.states.get("update.truenas_system").state == "on"
+
+        server.results["update.status"] = {
+            "code": "ERROR",
+            "error": {"errname": errname, "reason": "reason"},
+            "status": None,
+        }
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+
+        assert hass.states.get("update.truenas_system").state == state
+
+    run_in_hass(scenario)
+
+
 @pytest.mark.parametrize("version", ["25.04", "25.10", "27.0"])
 @pytest.mark.parametrize("available", [False, True])
 def test_failed_update_check_changes_nothing(run_in_hass, version, available):

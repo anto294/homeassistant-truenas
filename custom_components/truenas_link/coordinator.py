@@ -59,6 +59,10 @@ UPTIME_TOLERANCE = 10
 # The job of a system update. 25.10 moved it from update.update to update.run.
 SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
 
+# The errors of update.status that mean that there is nothing to install. With any other,
+# such as when the update server cannot be reached, TrueNAS does not know.
+NO_UPDATE_ERRORS = ("ENOPKG", "EREBOOTREQUIRED", "EHAUNAVAILABLE")
+
 # Status of a pool that TrueNAS knows but has not imported, such as when its disks are
 # off. pool.query lists such a pool, with null sizes and no scan.
 POOL_NOT_IMPORTED = "OFFLINE"
@@ -707,10 +711,14 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         update.check_available was removed in 25.10. update.status returns
         {"code": "NORMAL"|"ERROR", "status": {"new_version": {"version": ...}}}
-        where new_version is null when the system is up to date.
+        where new_version is null when the system is up to date. With ERROR, status is
+        null, and "error" has the "errname".
         """
         status = await self.api.query("update.status")
-        if not isinstance(status, dict):
+        if not isinstance(status, dict) or (
+            status.get("code") == "ERROR"
+            and from_entry(status, "error/errname", None) not in NO_UPDATE_ERRORS
+        ):
             # Keep what the last check said. Going on would take the version that is
             # installed, which update_version holds without an update, for a new one.
             return

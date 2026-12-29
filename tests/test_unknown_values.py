@@ -7,6 +7,8 @@ from homeassistant.const import STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
 import pytest
 
+from custom_components.truenas_link.coordinator import OUTDATED_AFTER_POLLS
+
 from .conftest import async_add_entry
 from .sample_data import answers
 
@@ -210,13 +212,20 @@ def test_graphs_left_out_of_the_answer_are_unknown(run_in_hass):
         server.results = answers("27.0")
         entry = await _add_entry(hass)
         memory = _state(hass, MEMORY)
+        for _ in range(OUTDATED_AFTER_POLLS):
+            await _refresh(hass, entry)
 
         server.results[GRAPHS] = []
         await _refresh(hass, entry)
 
         for entity_id in (CPU_TEMPERATURE, CPU_USAGE, LOAD, ARC, RX):
             assert _state(hass, entity_id) == STATE_UNKNOWN, entity_id
+        # Memory keeps its value for a while, and not for ever
         assert _state(hass, MEMORY) == memory
+
+        for _ in range(OUTDATED_AFTER_POLLS):
+            await _refresh(hass, entry)
+        assert _state(hass, MEMORY) == STATE_UNKNOWN
 
     run_in_hass(scenario)
 

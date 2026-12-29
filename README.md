@@ -178,6 +178,7 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 - New items, such as a new dataset or VM, get their entities on the next poll, without a reload.
 - An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because Docker restarting looks the same, and neither do the datasets of a pool that is offline.
 - If TrueNAS cannot be reached, entities become unavailable, the log says so once, and they recover on their own.
+- If TrueNAS can be reached but refuses one query, such as the one for the pools, its entities keep their last values for about five minutes and then become unavailable, so that old values do not pass for current ones. The log says which query and why, once, and they recover on their own too.
 
 ## Actions
 
@@ -323,7 +324,7 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 
 **Connection refused, no route or unknown hostname:** check the host, and add the port if it is not 443, such as `192.168.1.10:8443`. TrueNAS must serve its API over HTTPS.
 
-**Entities are unavailable:** TrueNAS cannot be reached, or that one item is gone from TrueNAS. A single one coming back on its own means it was temporary.
+**Entities are unavailable:** TrueNAS cannot be reached, or that one item is gone from TrueNAS. A single one coming back on its own means it was temporary. If it is all of one kind, such as all apps, TrueNAS refuses the query for them, and the log says why.
 
 **An action gives an error:** Read-only entries refuse actions, and each action only works on its own type of entity. See [Actions](#actions).
 
@@ -388,7 +389,7 @@ If you prefer, you can instead keep the upstream integration and run both side b
 - Reads the TrueNAS version on every update and calls the API methods of that release, so it keeps working after an in-place TrueNAS upgrade without reconfiguration.
 - Supports TrueNAS 25.10 (`vm.*`, `update.status`, `update.run`, `pool.snapshot.create`) and 27.0 (`container.*`).
 - Adds container entities and the `container_start` / `container_stop` actions on TrueNAS 27.0.
-- Keeps the last known VM, container and memory values when a single query fails or returns no samples, instead of making entities unavailable.
+- Keeps the last known values for about five minutes when a single query fails, instead of making its entities unavailable at once.
 - Adds entities for new datasets, VMs, apps and other items without a reload. An item that TrueNAS stops listing becomes unavailable, and its entities are removed after about an hour (60 successful updates). A failed query or an empty list never counts: Docker restarting or a pool that is not imported yet removes nothing. To remove what an empty list leaves behind, delete the device from its page in Home Assistant.
 - Handles `null` values that newer TrueNAS releases return for reporting data and app versions.
 

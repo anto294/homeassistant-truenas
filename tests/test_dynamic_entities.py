@@ -275,17 +275,22 @@ def test_item_that_comes_back_after_its_removal_gets_the_same_ids(run_in_hass):
 
 
 def test_failed_query_is_not_a_deletion(run_in_hass):
-    """Values stay, entities stay available, and no poll counts."""
+    """No poll counts, however long it goes on."""
 
     async def scenario(hass, server):
         _, coordinator = await _setup(hass, server)
         value = hass.states.get(MEDIA).state
         server.errors["pool.dataset.query"] = "[EBUSY] busy"
 
-        await _poll(hass, coordinator, POLLS * 3)
-
+        await _poll(hass, coordinator, POLLS)
         assert hass.states.get(MEDIA).state == value
+
+        await _poll(hass, coordinator, POLLS * 3)
         assert _registered(hass, MEDIA) is not None
+
+        server.errors.clear()
+        await _poll(hass, coordinator)
+        assert hass.states.get(MEDIA).state == value
 
     run_in_hass(scenario)
 
@@ -494,10 +499,11 @@ def test_boot_query_failing_keeps_the_boot_pool(run_in_hass):
         _, coordinator = await _setup(hass, server)
         server.errors["boot.get_state"] = "[EBUSY] busy"
 
-        await _poll(hass, coordinator, POLLS * 2)
-
         boot = "binary_sensor.truenas_system_boot_pool_healthy"
+        await _poll(hass, coordinator, POLLS)
         assert hass.states.get(boot).state != "unavailable"
+
+        await _poll(hass, coordinator, POLLS * 2)
         assert _registered(hass, boot) is not None
 
     run_in_hass(scenario)

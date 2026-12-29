@@ -63,6 +63,35 @@ SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
 # off. pool.query lists such a pool, with null sizes and no scan.
 POOL_NOT_IMPORTED = "OFFLINE"
 
+# Polls in a row that a query can go without an answer before what it gave counts as out
+# of date, about five minutes. One failure says little, and keeps the last values.
+OUTDATED_AFTER_POLLS = 5
+
+# The query that a value comes from, by its name in _missed_polls, if it is not the one
+# that lists the section of its entity
+QUERY_OF_VALUE = {
+    "alerts_active": "alerts",
+    "alerts_critical": "alerts",
+    "reboot_required": "rebootinfo",
+    # The free space of a pool is that of its root dataset
+    "available": "dataset",
+    "temperature": "temperatures",
+    **dict.fromkeys(
+        (
+            "cpu_temperature",
+            "cpu_usage",
+            "load_shortterm",
+            "load_midterm",
+            "load_longterm",
+            "memory-usage_percent",
+            "cache_size-arc_value",
+            "rx",
+            "tx",
+        ),
+        "systemstats",
+    ),
+}
+
 # First "<major>.<minor>" pair in a TrueNAS version string
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
 
@@ -179,6 +208,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.present: dict[str, set[Any]] = {}
         # Sections whose answer in the current poll was a list with something in it
         self.answered: set[str] = set()
+        # Queries that TrueNAS answered in the current poll: the sections of ds, and those
+        # in QUERY_OF_VALUE, "boot" and "memory"
+        self.fresh: set[str] = set()
+        # Polls in a row that each of them went without an answer
+        self._missed_polls: dict[str, int] = {}
         # Names of the pools in TrueNAS' last answer, and of those not imported
         self.pool_names: set[str] = set()
         self.offline_pools: set[str] = set()
@@ -214,6 +248,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Update TrueNAS data."""
         self.answered = set()
+        self.fresh = set()
         # Not waiting for the interval to pass: the next poll may be a minute after it
         next_poll_at = monotonic() - self.last_login + UPDATE_INTERVAL
         if not self.api.connected():
@@ -276,6 +311,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_placeholders={"host": self.host},
             )
 
+        self._count_missed_polls()
         self._forget_stale_items()
         return self.ds
 
@@ -297,6 +333,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await part()
         except Exception:
+            self.fresh.discard(name)
             if section:
                 self.ds[section] = before
                 self.answered.discard(section)
@@ -330,10 +367,42 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 item[key] for item in source if isinstance(item, dict) and item.get(key)
             }
             self.present[section] = uids
+            self.fresh.add(section)
             if uids:
                 self.answered.add(section)
 
         return source
+
+    # ---------------------------
+    #   _count_missed_polls
+    # ---------------------------
+    def _count_missed_polls(self) -> None:
+        """Count the polls in a row that each query went without an answer."""
+        for query in {*self.ds, *QUERY_OF_VALUE.values(), "boot", "memory"}:
+            missed = self._missed_polls.get(query, 0) + 1
+            self._missed_polls[query] = 0 if query in self.fresh else missed
+
+    # ---------------------------
+    #   is_outdated
+    # ---------------------------
+    def is_outdated(self, section: str, uid: Any = None, value: str = "") -> bool:
+        """Return whether a value is from a query that has failed for some polls.
+
+        A failed query keeps the last values, as the next one may well work. But if it
+        goes on failing, a pool that was healthy hours ago must not pass for healthy.
+        """
+        query = QUERY_OF_VALUE.get(value, section)
+        if section == "pool" and uid in BOOT_POOL_NAMES:
+            queries = {"boot"}
+        elif section == "system_info":
+            # Not a list of items, so its values do not need the query of the others
+            queries = {query}
+        else:
+            queries = {section, query}
+
+        return any(
+            self._missed_polls.get(name, 0) >= OUTDATED_AFTER_POLLS for name in queries
+        )
 
     # ---------------------------
     #   is_missing
@@ -402,6 +471,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 translation_key="no_access",
                 translation_placeholders={"host": self.host},
             )
+
+        if info is not None:
+            self.fresh.add("system_info")
 
         self.ds["system_info"] = parse_api(
             data=self.ds["system_info"],
@@ -707,6 +779,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             alert.get("level") in CRITICAL_ALERT_LEVELS for alert in active
         )
         system_info["alert_messages"] = messages
+        self.fresh.add("alerts")
 
     # ---------------------------
     #   get_rebootinfo
@@ -724,6 +797,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
         self.ds["system_info"]["reboot_required"] = bool(reasons)
         self.ds["system_info"]["reboot_required_reasons"] = reasons
+        self.fresh.add("rebootinfo")
 
     # ---------------------------
     #   get_systemstats
@@ -765,6 +839,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if tmp_graph is None:
             return
 
+        self.fresh.add("systemstats")
         # TrueNAS leaves out a graph that it has no data for, as all are while netdata
         # is not running, and one that it refused is not asked for again. Without a value
         # they are unknown, and the last one would pass for a reading.
@@ -829,8 +904,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # A moment without samples says nothing about the memory in use,
                 # so keep the last known values, or unknown if there are none yet.
                 if self._systemstats_mean(tmp_graph[i]).get("available") is None:
+                    if self.is_outdated("memory"):
+                        for tmp_var in ("used_value", "free_value", "usage_percent"):
+                            self.ds["system_info"][f"memory-{tmp_var}"] = None
+
                     continue
 
+                self.fresh.add("memory")
                 self._systemstats_process(tmp_arr, tmp_graph[i], "memory")
                 tmp_total = float(self.ds["system_info"]["memory-total_value"] or 0)
                 if tmp_total > 0:
@@ -1142,6 +1222,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vals["total"] = total
             vals["usage"] = round(used / total * 100) if total else total
 
+        if isinstance(tmp_pools, list):
+            self.fresh.add("pool")
+
+        if isinstance(tmp_boot, dict):
+            self.fresh.add("boot")
+
     # ---------------------------
     #   _seen_pools
     # ---------------------------
@@ -1316,6 +1402,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # None: the query failed, so keep the last values. If TrueNAS answers without
         # a disk, it has no temperature to report for it now.
         if isinstance(temps, dict):
+            self.fresh.add("temperatures")
             for uid, vals in self.ds["disk"].items():
                 self.ds["disk"][uid]["temperature"] = temps.get(vals["name"])
                 # looks for devname here, and returns devname temp to uid disk

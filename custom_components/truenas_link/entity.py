@@ -355,14 +355,16 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
 
     @property
     def available(self) -> bool:
-        """Return false while the item is gone from TrueNAS."""
-        if not super().available:
+        """Return false while the item is gone from TrueNAS, or its data is too old."""
+        path = self.entity_description.data_path
+        if not super().available or self.coordinator.is_outdated(
+            path, self._uid, self.entity_description.data_attribute
+        ):
             return False
 
         if not self._uid:
             return True
 
-        path = self.entity_description.data_path
         return self._uid in self.coordinator.data[
             path
         ] and not self.coordinator.is_missing(path, self._uid)

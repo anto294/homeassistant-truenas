@@ -14,6 +14,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- **Old values no longer pass for current ones.** If TrueNAS went on refusing one query, its
+  entities showed the last values for ever: a pool could stay healthy on a dashboard while
+  it was degraded. They now become unavailable after about five minutes, and are back as
+  soon as the query works. The log says which one fails, as before.
 - On a system with hundreds of datasets, Home Assistant stopped for a moment at every
   poll, because the work to find removed items grew with the square of their number. With
   600 datasets it was two seconds a minute on a fast computer, and is now a few

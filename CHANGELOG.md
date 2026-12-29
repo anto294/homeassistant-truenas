@@ -7,6 +7,115 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-29
+
+The first stable release since 2.2.2, and one about reliability: the whole integration was
+reviewed several times, and tried on real TrueNAS systems. It collects the betas from
+2.3.0b1 to 2.3.0b5, and their sections below have every detail.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- **Check your templates** for the attributes under **Removed**. Where they are gone, they
+  always said the same.
+- **Check your automations for these changes:**
+  - Entities are unavailable more often, as they no longer keep an old state. An
+    automation that waits for a change from `on` to `off` misses one that happens
+    meanwhile. One that only says `to`, as the examples in the README do, does not.
+  - The scrub actions now fail if TrueNAS cannot do it, so the automation stops at that
+    step. With `continue_on_error: true` on the step it goes on, as it did before.
+  - An automation that runs when a replication becomes `FAILED` or `SUCCESS` can now also
+    run after a restart of TrueNAS, as it already could when only the connection was lost.
+    With `not_from: unavailable` in its trigger it does not.
+- **This version has been tried with TrueNAS 25.10.10 and 27.0.1.** Every action that
+  exists there has run on both, in a virtual machine, and so have an app update and the
+  update from one to the other. 25.04 stays supported through the automated tests, but has
+  not been tried on a real system.
+
+### Added
+
+- A TrueNAS release that is newer than this integration is now used through the newest API
+  version that both know, so an upgrade should not break the integration. TrueNAS keeps
+  serving older versions next to its own.
+- The actions have their names and descriptions in Italian, Portuguese (Brazil), Russian,
+  Slovak and Spanish too, and each says which entity to use it on.
+
+### Changed
+
+- The integration gives Home Assistant less than half as much to store: on a NAS with 29
+  datasets it was about 22 entities per poll instead of 46. The Available attribute of
+  datasets, and Available and Total of pools, are now rounded to four digits. Every write
+  to a pool changed them on all its datasets.
+- On TrueNAS 25.10 and later, the service actions use `service.control`. TrueNAS 27.0
+  removed the methods that they used before.
+- The host can be the address of the web interface as copied from the browser, such as
+  `https://truenas.lan/ui/`. An error about the API key now shows under the API key.
+- Home Assistant no longer asks TrueNAS for fields of VMs, containers and apps that it
+  does not use, as some hold secrets.
+
+### Removed
+
+- Attributes that always said the same: Is decrypted on pools, Hddstandby force and
+  Acousticlevel on disks, and Image on the VMs of TrueNAS 25.10 and later. Togglesmart now
+  only shows on TrueNAS 25.04, as later releases do not have that setting.
+
+### Fixed
+
+**Values that were old or wrong**
+
+- If TrueNAS went on refusing one query, its entities showed the last values for ever, so
+  a degraded pool could look healthy. They now become unavailable after about five
+  minutes.
+- What TrueNAS does not list is unavailable at once. While Docker is not running it lists
+  no apps, and they were shown as still running.
+- The memory usage showed up to 100% for a minute after every start of TrueNAS.
+- The CPU, memory and network sensors could stop at their last values for weeks.
+- A replication was unknown after a restart of TrueNAS until its next run, even if the
+  last one had failed.
+- The free space and the errors of an offline pool showed 0, and the entities of its
+  datasets were removed after an hour. The first two are now unknown, and the datasets
+  stay, as unavailable.
+- The Checksum attribute of a dataset showed `1`, and a date that TrueNAS does not have
+  showed `0`.
+
+**Actions and updates**
+
+- The scrub actions reported success even if TrueNAS could not do it, and went by a state
+  that was up to a minute old. They now look at the pool first, wait until TrueNAS has done
+  it, and fail with its reason.
+- An action failed if the connection had been closed since the last poll. It now goes out
+  over a new one, which matters most for a shutdown on low battery. An action that was
+  already sent is never repeated.
+- After an update from Home Assistant, an app could not be updated again until a restart,
+  and TrueNAS not for up to 12 hours. Both now follow the job on TrueNAS, and the log says
+  why one failed. An app no longer looks up to date in the middle of its update.
+- An update of TrueNAS that was already known is no longer hidden for 12 hours when
+  TrueNAS cannot reach its update server.
+
+**Connection and setup**
+
+- When the web interface of TrueNAS started again, such as for a new certificate, all
+  entities were unavailable for a minute.
+- TrueNAS 27.0 can refuse a good API key once, and Home Assistant then asked for a new one.
+- The setup form accepted an API key that may not read the system, and the entry then
+  failed without a clear reason. The form now names the role that the user of the key
+  needs.
+- If TrueNAS sent something unexpected for one kind of item, such as the VMs, every entity
+  became unavailable. Now only those items keep their last values, and the log says so.
+- With hundreds of datasets, Home Assistant stopped for a moment at every poll.
+- After an upgrade of TrueNAS, the version on the **System** device stayed as it was until
+  Home Assistant was restarted, and after one from 25.04 the VMs could too.
+- On TrueNAS 25.04, one container or VM without a memory limit kept the integration from
+  loading, and reading the disk temperatures could wake up sleeping disks.
+- The Portuguese (Brazil) translation was never shown.
+
+**Privacy**
+
+- Diagnostics and the debug log held the serial number of each disk, in the identifier
+  that repeats it. The diagnostics also held the address of TrueNAS, in the web page of
+  each app. If you attached either to a public issue, you may want to remove it.
+
 ## [2.3.0b5] - 2026-12-29
 
 This beta also contains everything in the four before it, and replaces them. After TrueNAS
@@ -998,7 +1107,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b5...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...v2.3.0
 [2.3.0b5]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b4...v2.3.0b5
 [2.3.0b4]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...v2.3.0b4
 [2.3.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...v2.3.0b3

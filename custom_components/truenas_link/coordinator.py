@@ -1488,11 +1488,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _get_vm_libvirt(self) -> None:
         """Get VMs with vm.query (TrueNAS 25.10+).
 
-        25.10 dropped the Incus based virt.instance API and went back to the
-        libvirt vm.* API. Entries are keyed by name, like virt.instance used
-        to be, so "id" keeps holding the name and entity unique ids stay the
-        same. The numeric libvirt id that vm.start/vm.stop expect is stored
-        in "vm_id".
+        VMs are in the libvirt vm.* API again since 25.04.2, next to the Incus instances
+        of virt.instance.*. 25.10 only has containers there, which are not read yet.
+        Entries are keyed by name, as those of virt.instance are, so "id" keeps holding
+        the name and entity unique ids stay the same. The numeric libvirt id that
+        vm.start and vm.stop expect is stored in "vm_id".
         """
         tmp_source = self._seen(
             "vm",
@@ -1554,7 +1554,10 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #   _get_vm_virt
     # ---------------------------
     async def _get_vm_virt(self) -> None:
-        """Get VMs and containers with virt.instance.query (TrueNAS 25.04)."""
+        """Get VMs and containers with virt.instance.query (TrueNAS 25.04).
+
+        The VMs that 25.04.2 and later also have in vm.* are not read yet.
+        """
         tmp_source = self._seen(
             "vm",
             "id",
@@ -1612,8 +1615,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get containers with container.query (TrueNAS 27.0+).
 
         Containers got their own container.* API in 27.0. Older releases have
-        no such namespace (25.04 listed containers through virt.instance.*,
-        which get_vm already covers), so nothing is queried there.
+        them in virt.instance.*, which get_vm covers for 25.04. Those of 25.10
+        are not read yet, so nothing is queried there.
         Entries are keyed by name, like VMs, and the numeric id that
         container.start/container.stop expect is stored in "container_id".
         """

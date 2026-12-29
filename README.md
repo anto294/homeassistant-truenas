@@ -294,10 +294,12 @@ The API methods used depend on the running release:
 | System update check | `update.check_available` | `update.status` | `update.status` |
 | System update install | `update.update` | `update.run` | `update.run` |
 | Virtual machines | `virt.instance.*` | `vm.*` | `vm.*` |
-| Containers | listed with VMs (`virt.instance.*`) | not available | `container.*` |
+| Containers | listed with VMs (`virt.instance.*`) | not shown | `container.*` |
 | Dataset snapshot | `zfs.snapshot.create` | `pool.snapshot.create` | `pool.snapshot.create` |
 | Scrub actions | `pool.scrub.scrub` | `pool.scrub.scrub` | `zpool.scrub.run` |
 | Service actions | `service.start`, `stop`, `restart`, `reload` | `service.control` | `service.control` |
+
+TrueNAS has some VMs and containers that the integration does not show yet. 25.04.2 brought back `vm.*`, next to `virt.instance.*`, and its VMs are only shown from 25.10 on. 25.10 still has containers in `virt.instance.*`, which are only shown on 25.04.
 
 API references: [all versions](https://api.truenas.com/), [25.10](https://api.truenas.com/v25.10/), [27.0](https://api.truenas.com/v27.0/).
 
@@ -315,6 +317,7 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **Last scrub** only knows a pool's latest scan, because that is all TrueNAS reports. After a resilver, and a restart of Home Assistant, it stays unknown until the next scrub finishes.
 - **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs, and on 25.04 for a disk that sleeps, because reading it would wake it up.
 - **Names that differ only in punctuation or case**, such as the datasets `tank/a-b` and `tank/a/b`, get one entity between them, because entity IDs cannot tell them apart. Home Assistant logs that it ignores the others.
+- **Some VMs and containers are not shown yet:** the VMs of `vm.*` on 25.04.2 and later 25.04 releases, and the containers of 25.10. See [Supported TrueNAS versions](#supported-truenas-versions).
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
 - **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.
 - **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.

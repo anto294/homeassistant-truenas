@@ -7,6 +7,19 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0b2] - 2026-12-29
+
+This beta also contains everything in 2.3.0b1, and replaces that pre-release. None of its
+actions has run on a real system yet either, so restarting a service and updating an app
+are still the most useful things to check.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- If a template or an automation reads one of the attributes under **Removed**, here or in
+  2.3.0b1, change it first. Where they are gone, they always said the same.
+
 ### Added
 
 - A TrueNAS release that is newer than this integration is now used through the newest
@@ -844,7 +857,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...HEAD
+[2.3.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...v2.3.0b2
 [2.3.0b1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...v2.3.0b1
 [2.2.2]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.0...v2.2.1

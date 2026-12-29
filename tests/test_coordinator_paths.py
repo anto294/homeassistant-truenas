@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import logging
 
 from homeassistant.config_entries import ConfigEntryState
@@ -254,6 +255,32 @@ def test_update_status_on_25_10(run_in_hass, status, available):
         entry = await async_add_entry(hass)
 
         assert entry.runtime_data.ds["system_info"]["update_available"] is available
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("version", ["25.04", "25.10", "27.0"])
+@pytest.mark.parametrize("available", [False, True])
+def test_failed_update_check_changes_nothing(run_in_hass, version, available):
+    """It is no news of an update, and does not take back the one there is."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        method = "update.check_available" if version == "25.04" else "update.status"
+        if not available:
+            server.errors[method] = "[EFAULT] broken"
+        elif version == "25.04":
+            server.results[method] = {"status": "AVAILABLE", "version": "99.0"}
+        coordinator = (await async_add_entry(hass)).runtime_data
+        assert coordinator.ds["system_info"]["update_available"] is available
+
+        server.errors[method] = "[EFAULT] broken"
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        await coordinator.async_refresh()
+
+        assert coordinator.ds["system_info"]["update_available"] is available
+        state = hass.states.get("update.truenas_system").state
+        assert state == ("on" if available else "off")
 
     run_in_hass(scenario)
 

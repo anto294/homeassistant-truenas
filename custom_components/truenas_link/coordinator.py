@@ -698,7 +698,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.ds["system_info"]["update_version"] = self.ds["system_info"]["version"]
 
         self.ds["system_info"]["update_available"] = (
-            self.ds["system_info"]["update_status"] == "AVAILABLE"
+            self.ds["system_info"].get("update_status") == "AVAILABLE"
         )
 
     # ---------------------------
@@ -711,9 +711,15 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         {"code": "NORMAL"|"ERROR", "status": {"new_version": {"version": ...}}}
         where new_version is null when the system is up to date.
         """
+        status = await self.api.query("update.status")
+        if not isinstance(status, dict):
+            # Keep what the last check said. Going on would take the version that is
+            # installed, which update_version holds without an update, for a new one.
+            return
+
         self.ds["system_info"] = parse_api(
             data=self.ds["system_info"],
-            source=await self.api.query("update.status"),
+            source=status,
             vals=[
                 {"name": "update_code", "source": "code", "default": "unknown"},
                 {

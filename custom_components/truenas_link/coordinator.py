@@ -761,42 +761,19 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "aggregate": True,
         }
 
-        reporting_path = "reporting.netdata_get_data"
+        tmp_graph = await self._async_get_graphs(tmp_graphs, tmp_query)
+        if tmp_graph is None:
+            return
 
-        tmp_graph = await self.api.query(reporting_path, params=[tmp_graphs, tmp_query])
-
-        if not isinstance(tmp_graph, list):
-            if not self.api.connected():
-                # Connection lost: try again on the next refresh
-                return
-
-            # TrueNAS rejected the request. A single graph it cannot serve
-            # (cputemp on some hardware, a removed interface) fails the whole
-            # call, so query each graph on its own, keep the ones that work
-            # and stop requesting the failing ones.
-            tmp_graph = []
-            tmp_errored = []
-            for tmp in tmp_graphs:
-                tmp_single = await self.api.query(
-                    reporting_path, params=[[tmp], tmp_query]
-                )
-                if isinstance(tmp_single, list):
-                    tmp_graph.extend(tmp_single)
-                elif not self.api.connected():
-                    return
-                else:
-                    tmp_errored.append(self._systemstats_graph_key(tmp))
-
-            if tmp_errored:
-                self._systemstats_errored.extend(tmp_errored)
-                _LOGGER.warning(
-                    "TrueNAS %s fetching following graphs failed, check your NAS: %s",
-                    self.host,
-                    ", ".join(
-                        f"{name} ({identifier})" if identifier else name
-                        for name, identifier in tmp_errored
-                    ),
-                )
+        # TrueNAS leaves out a graph that it has no data for, as all are while netdata
+        # is not running, and one that it refused is not asked for again. Without a value
+        # they are unknown, and the last one would pass for a reading.
+        answered = {self._systemstats_graph_key(graph) for graph in tmp_graph}
+        tmp_graph = tmp_graph + [
+            {**graph, "aggregations": None}
+            for graph in tmp_graphs
+            if self._systemstats_graph_key(graph) not in answered
+        ]
 
         for i in range(len(tmp_graph)):
             if "name" not in tmp_graph[i]:
@@ -874,16 +851,63 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._systemstats_process(tmp_arr, tmp_graph[i], "arcsize")
 
     # ---------------------------
+    #   _async_get_graphs
+    # ---------------------------
+    async def _async_get_graphs(
+        self, graphs: list[dict[str, Any]], query: dict[str, Any]
+    ) -> list[dict[str, Any]] | None:
+        """Return what TrueNAS answers for some graphs, or None if that fails.
+
+        A single graph it cannot serve (cputemp on some hardware, a removed interface)
+        fails the whole call. So then it gets each graph on its own, to keep the ones
+        that work and stop requesting the others. If it refuses all of them, it is not
+        about one of them, and all get another try at the next poll.
+        """
+        path = "reporting.netdata_get_data"
+        answer = await self.api.query(path, params=[graphs, query])
+        if isinstance(answer, list):
+            return answer
+
+        answer = []
+        refused = []
+        for graph in graphs:
+            if not self.api.connected():
+                return None
+
+            single = await self.api.query(path, params=[[graph], query])
+            if isinstance(single, list):
+                answer.extend(single)
+            else:
+                refused.append(self._systemstats_graph_key(graph))
+
+        if not self.api.connected() or len(refused) == len(graphs):
+            return None
+
+        if refused:
+            self._systemstats_errored.extend(refused)
+            _LOGGER.warning(
+                "TrueNAS %s fetching following graphs failed, check your NAS: %s",
+                self.host,
+                ", ".join(
+                    f"{name} ({identifier})" if identifier else str(name)
+                    for name, identifier in refused
+                ),
+            )
+
+        return answer
+
+    # ---------------------------
     #   _systemstats_graph_key
     # ---------------------------
     @staticmethod
-    def _systemstats_graph_key(graph: dict[str, Any]) -> tuple[str, str | None]:
-        """Return the (name, identifier) pair that identifies a requested graph.
+    def _systemstats_graph_key(graph: dict[str, Any]) -> tuple[Any, Any]:
+        """Return the (name, identifier) pair that identifies a graph.
 
-        Interfaces share the graph name "interface", so the identifier is
-        needed to skip only the interface that failed.
+        Interfaces share the graph name "interface", so the identifier is needed to
+        tell them apart. TrueNAS answers the others with their name as the identifier.
         """
-        return graph["name"], graph.get("identifier")
+        name = graph.get("name")
+        return name, graph.get("identifier") if name == "interface" else None
 
     # ---------------------------
     #   _systemstats_mean

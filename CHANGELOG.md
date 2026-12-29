@@ -28,6 +28,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The log no longer says that the connection failed when the integration is reloaded in the
   middle of a poll, which it also does by itself when TrueNAS gives a disk another
   identifier.
+- The CPU, memory and network sensors could stop at their last values for weeks, and look
+  fine. If TrueNAS refused them once, it was only asked again after the connection had been
+  lost. While its reporting service was not running, it answered without them. TrueNAS is
+  now asked again at every poll, and what it leaves out is unknown.
 
 ## [2.3.0b2] - 2026-12-29
 

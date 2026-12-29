@@ -238,6 +238,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Each with the section of ds that it fills, if it has one of its own
         parts: list[tuple[Callable[[], Awaitable[None]], str | None]] = [
+            (self.get_interface, "interface"),
+            # After the interfaces, as each has a graph
             (self.get_systemstats, None),
             (self.get_alerts, None),
             (self.get_rebootinfo, None),
@@ -454,6 +456,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 self.ds["system_info"]["uptimeEpoch"] = boot_time
 
+    # ---------------------------
+    #   get_interface
+    # ---------------------------
+    async def get_interface(self) -> None:
+        """Get network interfaces from TrueNAS."""
         self.ds["interface"] = parse_api(
             data=self.ds["interface"],
             source=self._seen(

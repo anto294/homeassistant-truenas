@@ -15,6 +15,13 @@ VM = "binary_sensor.truenas_vms_win11"
 OTHER_VM = "binary_sensor.truenas_vms_debian"
 APP = "binary_sensor.truenas_apps_plex"
 MESSAGE = "sent something unexpected for vm"
+# Where an item that is a text would only be skipped
+ODD_ANSWERS = {
+    "system.reboot.info": {"reboot_required_reasons": ["odd"]},
+    "reporting.netdata_get_data": [
+        {"name": "cpu", "aggregations": {"mean": {"cpu": "odd"}}}
+    ],
+}
 
 
 async def _poll(hass, coordinator, times=1):
@@ -103,6 +110,39 @@ def test_odd_section_never_removes_its_entities(run_in_hass):
         await _poll(hass, entry.runtime_data, 4)
 
         assert er.async_get(hass).async_get(VM) is not None
+
+    run_in_hass(scenario, may_fail=True)
+
+
+@pytest.mark.parametrize(
+    ("method", "entity_id"),
+    [
+        ("interface.query", "sensor.truenas_system_eno1_rx"),
+        ("reporting.netdata_get_data", "sensor.truenas_system_cpu_usage"),
+        ("alert.list", "sensor.truenas_system_alerts"),
+        ("system.reboot.info", "binary_sensor.truenas_system_reboot_required"),
+        ("service.query", "binary_sensor.truenas_services_cifs"),
+        ("disk.query", "sensor.truenas_disks_sda"),
+        ("pool.query", "binary_sensor.truenas_system_tank_healthy"),
+        ("pool.snapshottask.query", "sensor.truenas_snapshot_tasks_tank_media_files"),
+    ],
+)
+def test_every_part_fails_alone(run_in_hass, method, entity_id):
+    """Something odd breaks each of them, and nothing else."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        coordinator = (await async_add_entry(hass)).runtime_data
+        before = hass.states.get(entity_id).state
+        server.results[method] = ODD_ANSWERS.get(method, ["odd"])
+        server.results["app.query"][0]["state"] = "STOPPED"
+
+        await _poll(hass, coordinator)
+
+        assert len(coordinator._failed_parts) == 1
+        assert coordinator.last_update_success
+        assert hass.states.get(entity_id).state == before
+        assert hass.states.get(APP).state == "off"
 
     run_in_hass(scenario, may_fail=True)
 

@@ -37,12 +37,20 @@ from custom_components.truenas_link.const import DOMAIN
 NO_ANSWER = object()
 
 
+class _Resolver(ThreadedResolver):
+    """A resolver that Home Assistant can close when it stops, as it does its own."""
+
+    async def real_close(self) -> None:
+        """Close the resolver."""
+        await self.close()
+
+
 @pytest.fixture(autouse=True)
 def _resolver_without_zeroconf() -> Iterator[None]:
     """Resolve names without Home Assistant's resolver, which starts mDNS sockets."""
     with patch(
         "homeassistant.helpers.aiohttp_client._async_make_resolver",
-        lambda _hass: ThreadedResolver(),
+        lambda _hass: _Resolver(),
     ):
         yield
 

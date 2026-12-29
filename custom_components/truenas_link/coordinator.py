@@ -265,6 +265,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.last_updatecheck_update = datetime.now().replace(microsecond=0)
 
         if not self.api.connected():
+            if self.api.closed() and self.last_update_success:
+                # The entry was unloaded or reloaded meanwhile. TrueNAS did not fail, so
+                # the log should not say so.
+                return self.ds
+
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="update_failed",

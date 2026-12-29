@@ -373,6 +373,13 @@ class TrueNASAPI(object):
         return self._connected
 
     # ---------------------------
+    #   closed
+    # ---------------------------
+    def closed(self) -> bool:
+        """Return whether close() ended the connection, so on purpose."""
+        return self._closed
+
+    # ---------------------------
     #   connection_test
     # ---------------------------
     async def connection_test(self) -> tuple[bool, str]:

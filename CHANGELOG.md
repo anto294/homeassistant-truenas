@@ -25,6 +25,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   role alone, was accepted by the setup form. The entry then failed with
   `'update_available'` as the reason. The form now says that the user needs at least the
   `READONLY_ADMIN` role, and so does an entry whose user lost it.
+- The log no longer says that the connection failed when the integration is reloaded in the
+  middle of a poll, which it also does by itself when TrueNAS gives a disk another
+  identifier.
 
 ## [2.3.0b2] - 2026-12-29
 

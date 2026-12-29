@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from custom_components.truenas_link.const import (
 )
 
 from .conftest import async_add_entry
+from .sample_data import answers
 
 LOGGERS = "custom_components.truenas_link"
 
@@ -167,6 +169,56 @@ def test_form_with_a_connection_error_logs_nothing_above_debug(run_in_hass, capl
 
         assert result["errors"] == {"api_key": "invalid_key"}
         assert _messages(caplog) == []
+
+    run_in_hass(scenario)
+
+
+def test_disk_that_reloads_the_entry_during_a_poll_logs_no_failure(run_in_hass, caplog):
+    """The reload closes the connection that the rest of the poll was using."""
+
+    async def scenario(hass, server):
+        server.results = answers("25.10")
+        entry = await async_add_entry(hass)
+        coordinator = entry.runtime_data
+        server.results["disk.query"][0]["identifier"] = "{uuid}new"
+
+        with caplog.at_level(logging.INFO, logger=LOGGERS):
+            await _polls(hass, coordinator, 1)
+
+        assert entry.runtime_data is not coordinator
+        assert _messages(caplog) == []
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("was_up", [True, False], ids=["up", "down"])
+def test_reload_during_a_poll_logs_nothing(run_in_hass, caplog, was_up):
+    """Neither a failure, nor that TrueNAS is back if it was away."""
+
+    async def scenario(hass, _server):
+        entry = await async_add_entry(hass)
+        coordinator = entry.runtime_data
+        coordinator.last_update_success = was_up
+        reached, go_on = asyncio.Event(), asyncio.Event()
+
+        async def slow_part():
+            reached.set()
+            await go_on.wait()
+
+        with (
+            patch.object(coordinator, "get_alerts", slow_part),
+            caplog.at_level(logging.INFO, logger=LOGGERS),
+        ):
+            poll = hass.async_create_task(coordinator.async_refresh())
+            await reached.wait()
+            await hass.config_entries.async_reload(entry.entry_id)
+            go_on.set()
+            await poll
+            await hass.async_block_till_done()
+
+        assert _messages(caplog) == []
+        assert coordinator.data is coordinator.ds
+        assert entry.runtime_data.last_update_success
 
     run_in_hass(scenario)
 

@@ -257,6 +257,37 @@ def test_disk_serials_stay_out_of_logs_and_diagnostics(run_in_hass, caplog):
     run_in_hass(scenario)
 
 
+def test_log_hides_every_address_and_license(connected_api, caplog):
+    """Raw answers hold more than what the integration keeps."""
+    hidden = (
+        "aa:bb:cc:00:00:01",
+        "aa:bb:cc:00:00:02",
+        "aa:bb:cc:00:00:03",
+        "2001:db8::17",
+        "5001b448b0000001",
+        "Example Customer",
+    )
+    response = {
+        "id": "eno1",
+        "state": {
+            "link_address": hidden[0],
+            "hardware_link_address": hidden[1],
+            "permanent_link_address": hidden[2],
+            "aliases": [{"type": "INET6", "address": hidden[3], "netmask": 64}],
+        },
+        "disks": [{"name": "sda", "lunid": hidden[4]}],
+        "license": {"customer_name": hidden[5]},
+    }
+    api, _ = connected_api(lambda request: {"id": 0, "result": response})
+
+    with caplog.at_level(logging.DEBUG):
+        assert api.query("some.query") == response
+
+    assert "INET6" in caplog.text
+    for text in hidden:
+        assert text not in caplog.text
+
+
 @pytest.mark.parametrize(
     "identifier", ["{uuid}abc-DEF", "{devicename}sda", "eno1", None], ids=str
 )

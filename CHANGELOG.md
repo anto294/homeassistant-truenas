@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- On TrueNAS 25.10 and later, the service actions use `service.control`. TrueNAS 27.0
+  removed `service.start`, `service.stop`, `service.restart` and `service.reload` from
+  its API and only still answers them for now, which the notes of 2.2.1 missed. The
+  actions work as before, and polls no longer wait for them.
+
 ### Fixed
 
 - On TrueNAS 25.04, one container or VM without a memory limit made the whole

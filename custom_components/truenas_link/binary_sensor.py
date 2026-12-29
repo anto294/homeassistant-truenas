@@ -185,10 +185,17 @@ class TrueNASServiceBinarySensor(TrueNASBinarySensor):
         return str(service["state"])
 
     async def _run(self, action: str) -> None:
-        """Run a service.* method, which returns false if it fails."""
-        await self._async_call(
-            f"service.{action}", [self._data["service"]], false_is_failure=True
-        )
+        """Start, stop, restart or reload the service, and wait until that is done."""
+        service = self._data["service"]
+        if self.coordinator.version_at_least(25, 10):
+            # A job. It replaces service.start, stop, restart and reload, which 27.0
+            # removed from its API, although it still answers them for now.
+            await self._async_call_job("service.control", [action.upper(), service])
+        else:
+            await self._async_call(
+                f"service.{action}", [service], false_is_failure=True
+            )
+
         await self.coordinator.async_refresh()
 
     async def _run_if_not_stopped(self, action: str) -> None:

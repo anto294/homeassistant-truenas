@@ -45,9 +45,9 @@ MULTIPLE_ERRORS_PREFIX = "Multiple exceptions:"
 ERRNO_IN_TEXT = re.compile(r"\[Errno (\d+)\]")
 
 # Seconds to wait for the answer to a request. The keepalive pings only show that
-# the connection is up, not that TrueNAS will answer. Job methods answer at once,
-# but service.start, stop, restart and reload answer when they are done, and
-# TrueNAS gives those up to 120 seconds by default, so this has to be above that.
+# the connection is up, not that TrueNAS will answer. Job methods answer at once, but
+# service.start, stop, restart and reload, which are for 25.04, answer when they are
+# done. That is as long as the service takes, so this is generous.
 # After a timeout or a cancellation the connection must be closed: every request has
 # id 0, so a late answer would otherwise be read as the answer to the next request.
 RESPONSE_TIMEOUT = 150

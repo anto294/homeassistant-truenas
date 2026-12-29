@@ -201,6 +201,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.answered = set()
         # Not waiting for the interval to pass: the next poll may be a minute after it
         next_poll_at = monotonic() - self.last_login + UPDATE_INTERVAL
+        if not self.api.connected():
+            # TrueNAS may have booted since, or be another version by now, so the
+            # graphs it could not serve before get another try
+            self._systemstats_errored.clear()
+
         if not self.api.connected() or next_poll_at > LOGIN_INTERVAL:
             await self.api.connect()
             self.last_login = monotonic()

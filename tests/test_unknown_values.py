@@ -138,6 +138,29 @@ def test_failed_graphs_keep_the_last_values(run_in_hass):
     run_in_hass(scenario)
 
 
+def test_refused_graphs_get_another_try_after_a_reconnection(run_in_hass):
+    """TrueNAS may refuse them while it boots, and that must not last."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await _add_entry(hass)
+        server.errors[GRAPHS] = "not ready"
+        await _refresh(hass, entry)
+        del server.errors[GRAPHS]
+        _with_mean(server, 7)
+
+        # Same connection: a graph that TrueNAS refuses is not asked for again
+        await _refresh(hass, entry)
+        assert _state(hass, CPU_USAGE) == "2.5"
+
+        await entry.runtime_data.api.disconnect()
+        await _refresh(hass, entry)
+
+        assert _state(hass, CPU_USAGE) == "7"
+
+    run_in_hass(scenario)
+
+
 def test_virtual_truenas_keeps_its_cpu_temperature_sensor_unknown(run_in_hass):
     """It is never asked for, so it would otherwise not exist after this change."""
 

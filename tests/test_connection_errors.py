@@ -14,11 +14,12 @@ from .conftest import real_connection_test as _test
 from .test_timeout import _tls_server
 
 
+@contextmanager
 def _closed_port():
-    """Return a port that nothing listens on."""
+    """Give a port that nothing listens on, and that nothing else can take meanwhile."""
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+        yield sock.getsockname()[1]
 
 
 @contextmanager
@@ -34,7 +35,8 @@ def _running(server):
 
 def test_closed_port_is_a_refusal():
     """asyncio's text is "Connect call failed", not "Connection refused"."""
-    assert _test(f"127.0.0.1:{_closed_port()}") == (False, "connection_refused")
+    with _closed_port() as port:
+        assert _test(f"127.0.0.1:{port}") == (False, "connection_refused")
 
 
 def test_closed_port_with_404_in_it_is_a_refusal():
@@ -51,7 +53,8 @@ def test_closed_port_with_404_in_it_is_a_refusal():
 
 def test_host_with_several_addresses_is_a_refusal():
     """A name for IPv6 and IPv4 fails with a text that combines both errors."""
-    assert _test(f"localhost:{_closed_port()}") == (False, "connection_refused")
+    with _closed_port() as port:
+        assert _test(f"localhost:{port}") == (False, "connection_refused")
 
 
 def test_name_that_does_not_resolve():

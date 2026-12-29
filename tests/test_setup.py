@@ -54,6 +54,70 @@ def test_reconfigure_reloads_the_entry_once(run_in_hass):
     run_in_hass(scenario)
 
 
+def test_key_that_may_not_read_the_system_is_refused_by_the_form(run_in_hass):
+    """A user's role can allow the login but not system.info. Nothing would work."""
+
+    async def scenario(hass, server):
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        fields = {
+            "host": "nas",
+            "api_key": "good",
+            "access_level": "read_only",
+            "verify_ssl": False,
+        }
+        server.errors["system.info"] = "Not authorized"
+
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], fields)
+
+        assert result["errors"] == {"api_key": "no_access"}
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert server.open_sockets == 0
+
+        # The user got the role meanwhile
+        server.errors.clear()
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], fields)
+
+        assert result["type"] == "create_entry"
+
+    run_in_hass(scenario)
+
+
+def test_key_that_lost_its_role_says_so_at_the_next_start(run_in_hass):
+    """It was a KeyError with a traceback, and "'update_available'" as the reason."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass)
+        await hass.config_entries.async_unload(entry.entry_id)
+        server.errors["system.info"] = "Not authorized"
+
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.error_reason_translation_key == "no_access"
+        assert "READONLY_ADMIN" in entry.reason
+        assert server.open_sockets == 0
+
+    run_in_hass(scenario)
+
+
+def test_system_info_failing_later_keeps_what_was_read(run_in_hass):
+    """One refused query is not a reason to lose everything."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass)
+        server.errors["system.info"] = "try again"
+
+        await entry.runtime_data.async_refresh()
+
+        assert entry.runtime_data.last_update_success
+        assert hass.states.get("update.truenas_system").state == "off"
+
+    run_in_hass(scenario)
+
+
 def test_unload_closes_the_connection(run_in_hass):
     """Nothing stays connected to TrueNAS after an unload."""
 

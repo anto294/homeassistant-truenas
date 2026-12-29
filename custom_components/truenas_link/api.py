@@ -31,6 +31,8 @@ ERROR_CANNOT_CONNECT = "cannot_connect"
 ERROR_REFUSED = "connection_refused"
 ERROR_UNREACHABLE = "host_unreachable"
 ERROR_TIMEOUT = "handshake_timeout"
+# The key itself is good, unlike with "invalid_key"
+ERROR_NO_ACCESS = "no_access"
 CONNECT_ERRNOS = {
     errno.ECONNREFUSED: ERROR_REFUSED,
     errno.EHOSTUNREACH: ERROR_UNREACHABLE,
@@ -381,7 +383,12 @@ class TrueNASAPI(object):
                 self.system_id = await self.read_system_id()
                 # Last, because each query replaces the error code
                 info = await self.query("system.info")
-                hostname = info.get("hostname") if isinstance(info, dict) else None
+                if not isinstance(info, dict):
+                    # Nothing works without this one, and a user can have a role that
+                    # may log in but not read it
+                    return False, self._error or ERROR_NO_ACCESS
+
+                hostname = info.get("hostname")
                 self.hostname = hostname if isinstance(hostname, str) else None
 
             return self._connected, self._error

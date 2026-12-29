@@ -45,6 +45,7 @@
             "tls_unrecognized_name": "Falha no TLS, o servidor não reconhece este nome de host. Proxy reverso?",
             "websocket_not_supported": "WebSocket não é compatível. Proxy reverso?",
             "invalid_key": "Falha no login, chave de API inválida.",
+            "no_access": "O TrueNAS aceita a chave de API, mas não permite que ela leia o sistema. O usuário da chave precisa ter pelo menos a função READONLY_ADMIN.",
             "host_unreachable": "Falha na conexão, não foi possível alcançar o TrueNAS. Verifique o host e a rede.",
             "unknown_hostname": "Nome de host desconhecido, verifique o DNS.",
             "connection_refused": "Falha na conexão, conexão recusada.",
@@ -109,6 +110,9 @@
         },
         "api_key_rejected": {
             "message": "O TrueNAS {host} recusou a chave de API."
+        },
+        "no_access": {
+            "message": "O TrueNAS {host} aceita a chave de API, mas não permite que ela leia o sistema. O usuário da chave precisa ter pelo menos a função READONLY_ADMIN."
         },
         "update_failed": {
             "message": "Não foi possível obter dados do TrueNAS {host}: a conexão falhou."

@@ -44,7 +44,7 @@ from .const import (
     DISCOVERED_ID_PREFIX,
     DOMAIN,
 )
-from .api import TrueNASAPI
+from .api import ERROR_NO_ACCESS, TrueNASAPI
 from .helper import is_system_id
 
 _LOGGER = getLogger(__name__)
@@ -63,7 +63,7 @@ def _access_level_selector() -> SelectSelector:
 
 def _field_of(errorcode: str) -> str:
     """Return the field of a form that an error of the connection test is about."""
-    return CONF_API_KEY if errorcode == "invalid_key" else CONF_HOST
+    return CONF_API_KEY if errorcode in ("invalid_key", ERROR_NO_ACCESS) else CONF_HOST
 
 
 def _host_without_port(host: str) -> str:

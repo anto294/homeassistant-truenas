@@ -42,6 +42,7 @@
         },
         "error": {
             "invalid_key": "Accesso non riuscito, chiave API non valida.",
+            "no_access": "TrueNAS accetta la chiave API, ma non le permette di leggere il sistema. Il suo utente deve avere almeno il ruolo READONLY_ADMIN.",
             "host_unreachable": "Connessione non riuscita, TrueNAS non è raggiungibile. Controlla l'host e la rete.",
             "connection_refused": "Connessione non riuscita, connessione rifiutata.",
             "handshake_timeout": "Connessione non riuscita, tempo scaduto in attesa della risposta all'handshake.",
@@ -109,6 +110,9 @@
         },
         "api_key_rejected": {
             "message": "TrueNAS {host} ha rifiutato la chiave API."
+        },
+        "no_access": {
+            "message": "TrueNAS {host} accetta la chiave API, ma non le permette di leggere il sistema. Il suo utente deve avere almeno il ruolo READONLY_ADMIN."
         },
         "update_failed": {
             "message": "Impossibile ottenere i dati da TrueNAS {host}: connessione non riuscita."

@@ -389,9 +389,18 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ---------------------------
     async def get_systeminfo(self) -> None:
         """Get system info from TrueNAS."""
+        info = await self.api.query("system.info")
+        if info is None and self.api.connected() and not self.ds["system_info"]:
+            # Refused, with nothing from an earlier poll to go on with
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="no_access",
+                translation_placeholders={"host": self.host},
+            )
+
         self.ds["system_info"] = parse_api(
             data=self.ds["system_info"],
-            source=await self.api.query("system.info"),
+            source=info,
             vals=[
                 {"name": "version", "default": "unknown"},
                 {"name": "hostname", "default": "unknown"},

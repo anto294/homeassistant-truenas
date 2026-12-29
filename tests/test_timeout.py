@@ -675,7 +675,9 @@ def _tls_server(tmp_path, *, sni_callback=None, process_request=None):
     def handler(websocket):
         for message in websocket:
             request = json.loads(message)
-            websocket.send(json.dumps({"id": request["id"], "result": True}))
+            # A login gets true, and system.info an object
+            result = {} if request["method"] == "system.info" else True
+            websocket.send(json.dumps({"id": request["id"], "result": result}))
 
     return serve(handler, "127.0.0.1", 0, ssl=context, process_request=process_request)
 

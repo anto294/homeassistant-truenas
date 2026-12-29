@@ -45,6 +45,7 @@
             "tls_unrecognized_name": "TLS zlyhalo, server nepozná tento názov hostiteľa. Reverzný proxy?",
             "websocket_not_supported": "WebSocket nie je podporovaný. Reverzný proxy?",
             "invalid_key": "Prihlásenie zlyhalo, neplatný kľúč API.",
+            "no_access": "TrueNAS prijíma kľúč API, ale nedovoľuje mu čítať údaje systému. Jeho používateľ potrebuje aspoň rolu READONLY_ADMIN.",
             "host_unreachable": "Pripojenie zlyhalo, TrueNAS je nedostupný. Skontrolujte hostiteľa a sieť.",
             "unknown_hostname": "Neznámy názov hostiteľa, skontrolujte DNS.",
             "connection_refused": "Pripojenie zlyhalo, pripojenie bolo odmietnuté.",
@@ -109,6 +110,9 @@
         },
         "api_key_rejected": {
             "message": "TrueNAS {host} odmietol kľúč API."
+        },
+        "no_access": {
+            "message": "TrueNAS {host} prijíma kľúč API, ale nedovoľuje mu čítať údaje systému. Jeho používateľ potrebuje aspoň rolu READONLY_ADMIN."
         },
         "update_failed": {
             "message": "Nepodarilo sa získať údaje z TrueNAS {host}: pripojenie zlyhalo."

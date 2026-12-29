@@ -105,12 +105,12 @@ def test_list_result_is_returned(connected_api):
 
 
 def _login(result=True):
-    """Build a responder that answers a login with `result`, and queries with []."""
+    """Build a responder that answers a login with `result`, and queries with {}."""
 
     def responder(request):
         if request["method"] == "auth.login_with_api_key":
             return {"id": request["id"], "result": result}
-        return {"id": request["id"], "result": []}
+        return {"id": request["id"], "result": {}}
 
     return responder
 

@@ -21,6 +21,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - TrueNAS 27.0 can refuse a good API key once, while it restores its own copy of the keys.
   Home Assistant then asked for a new key and stopped updating until it got one. The key
   now counts as wrong only if TrueNAS refuses it twice in a row.
+- An API key whose user may log in but not read the system, as with the `REPLICATION_ADMIN`
+  role alone, was accepted by the setup form. The entry then failed with
+  `'update_available'` as the reason. The form now says that the user needs at least the
+  `READONLY_ADMIN` role, and so does an entry whose user lost it.
 
 ## [2.3.0b2] - 2026-12-29
 

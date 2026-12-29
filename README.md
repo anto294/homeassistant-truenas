@@ -92,7 +92,7 @@ Check the [changelog](CHANGELOG.md) first, as it says what to look at before you
 
 ## Configuration
 
-1. In the TrueNAS web UI, create an API key for Home Assistant (user menu → **API Keys** → **Add**).
+1. In the TrueNAS web UI, create an API key for Home Assistant (user menu → **API Keys** → **Add**). Its user needs at least the `READONLY_ADMIN` role: see [Access level](#access-level).
 2. In Home Assistant, go to **Settings → Devices & services → Add integration → TrueNAS Link** and fill in:
 
    | Field | Description |
@@ -318,6 +318,8 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 **Certificate verification failed:** TrueNAS uses a self-signed certificate. Install a trusted one, or turn off **Verify SSL** with **Reconfigure**.
 
 **API key rejected:** the key was revoked, expired or typed wrong. Home Assistant shows **Reconfigure** on the entry: create a new key in TrueNAS and paste it there.
+
+**TrueNAS accepts the API key, but does not let it read the system:** the user of the key has no role that allows it. Give that user the `READONLY_ADMIN` role, or create the key for a user who has it. See [Access level](#access-level).
 
 **Connection refused, no route or unknown hostname:** check the host, and add the port if it is not 443, such as `192.168.1.10:8443`. TrueNAS must serve its API over HTTPS.
 

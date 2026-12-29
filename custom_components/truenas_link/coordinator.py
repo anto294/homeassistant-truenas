@@ -462,7 +462,10 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         jobs = await self.api.query(
             "core.get_jobs",
-            params=[[["id", "in", job_ids], ["method", "in", list(methods)]]],
+            params=[
+                [["id", "in", job_ids], ["method", "in", list(methods)]],
+                {"select": ["id", "method", "state", "progress", "error"]},
+            ],
         )
         active = {}
         for job in jobs or []:
@@ -1701,13 +1704,15 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for uid, vals in self.ds["app"].items():
             self.ds["app"][uid]["running"] = vals["state"] == "RUNNING"
 
-        upgrades = [vals for vals in self.ds["app"].values() if vals["update_jobid"]]
+        upgrades = {
+            vals["update_jobid"]: vals
+            for vals in self.ds["app"].values()
+            if vals["update_jobid"]
+        }
         if not upgrades or not self.api.connected():
             return
 
-        jobs = await self._active_jobs(
-            [vals["update_jobid"] for vals in upgrades], ("app.upgrade",)
-        )
+        jobs = await self._active_jobs(list(upgrades), ("app.upgrade",))
         if self.api.connected():
-            for vals in upgrades:
-                self._follow_job(vals, jobs.get(vals["update_jobid"]))
+            for job_id, vals in upgrades.items():
+                self._follow_job(vals, jobs.get(job_id))

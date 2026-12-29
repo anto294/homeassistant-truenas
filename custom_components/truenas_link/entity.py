@@ -287,10 +287,13 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
         automation can count on: it returns when the job is over.
         """
         job_id = await self._async_call(method, params)
-        filters = [["id", "=", job_id], ["method", "=", method]]
+        look = [
+            [["id", "=", job_id], ["method", "=", method]],
+            {"select": ["state", "result", "error"]},
+        ]
         deadline = monotonic() + JOB_TIMEOUT
         while True:
-            jobs = await self._async_call("core.get_jobs", [filters])
+            jobs = await self._async_call("core.get_jobs", look)
             # No job at all: TrueNAS has started again since
             job = jobs[0] if jobs else {}
             if job.get("state") not in JOB_ACTIVE_STATES or monotonic() > deadline:

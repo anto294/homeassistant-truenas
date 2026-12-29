@@ -12,6 +12,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - On TrueNAS 25.04, one container or VM without a memory limit made the whole
   integration fail to load. New instances have no limit, so this was common. Its
   memory is now unknown, and everything else works.
+- With two or more pools, the dataset entities of a pool that was offline for more
+  than an hour were removed until it came back. They now stay, as unavailable.
 
 ## [2.2.2] - 2026-12-18
 

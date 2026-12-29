@@ -176,7 +176,7 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 - Available updates are checked every 12 hours.
 - The connection logs in again about every 15 minutes, so a revoked API key is noticed.
 - New items, such as a new dataset or VM, get their entities on the next poll, without a reload.
-- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because a pool that is still importing or Docker restarting looks the same.
+- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because Docker restarting looks the same, and neither do the datasets of a pool that is offline.
 - If TrueNAS cannot be reached, entities become unavailable, the log says so once, and they recover on their own.
 
 ## Actions

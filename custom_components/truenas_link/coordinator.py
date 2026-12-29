@@ -54,6 +54,10 @@ MAX_ALERT_MESSAGE_LENGTH = 255
 # reboot takes much longer than this, between firmware and importing the pools.
 UPTIME_TOLERANCE = 10
 
+# Status of a pool that TrueNAS knows but has not imported, such as when its disks are
+# off. pool.query lists such a pool, with null sizes and no scan.
+POOL_NOT_IMPORTED = "OFFLINE"
+
 # First "<major>.<minor>" pair in a TrueNAS version string
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
 
@@ -158,8 +162,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.present: dict[str, set[Any]] = {}
         # Sections whose answer in the current poll was a list with something in it
         self.answered: set[str] = set()
-        # Names of the pools in TrueNAS' last answer
+        # Names of the pools in TrueNAS' last answer, and of those not imported
         self.pool_names: set[str] = set()
+        self.offline_pools: set[str] = set()
         self.stale_after_polls = STALE_AFTER_POLLS
         # Successful polls without an item, per section, and per registry entity
         self._stale_item_polls: dict[str, dict[Any, int]] = {}
@@ -264,19 +269,34 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_missing(self, section: str, uid: Any) -> bool:
         """Return whether TrueNAS no longer lists an item it knows the section of.
 
-        An empty list does not count: Docker restarting empties the apps, and a
-        pool that is not imported yet empties its datasets. For the same reason a
-        dataset does not count while its pool is not there.
+        An empty list does not count, as Docker restarting empties the apps. For the
+        same reason a dataset does not count while its pool is not listed. If the pool
+        is listed but not imported, though, none of its datasets is there.
         """
+        pool = (self.ds[section].get(uid) or {}).get("pool")
+        if section == "dataset" and pool in self.offline_pools:
+            return True
+
         present = self.present.get(section)
         if not present or uid in present:
             return False
 
-        if section == "dataset":
-            item = self.ds["dataset"].get(uid) or {}
-            return item.get("pool") in self.pool_names
+        return section != "dataset" or pool in self.pool_names
 
-        return True
+    # ---------------------------
+    #   is_removable
+    # ---------------------------
+    def is_removable(self, section: str, uid: Any) -> bool:
+        """Return whether a missing item counts towards its removal.
+
+        TrueNAS still lists a pool that is not imported, as OFFLINE, but not its
+        datasets. They are missing, so unavailable, but they come back with the pool.
+        """
+        if not self.is_missing(section, uid):
+            return False
+
+        item = self.ds[section].get(uid) or {}
+        return section != "dataset" or item.get("pool") not in self.offline_pools
 
     # ---------------------------
     #   _forget_stale_items
@@ -285,7 +305,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Drop items from the data after many successful polls without them."""
         for section in self.answered:
             polls = self._stale_item_polls.setdefault(section, {})
-            missing = {uid for uid in self.ds[section] if self.is_missing(section, uid)}
+            missing = {
+                uid for uid in self.ds[section] if self.is_removable(section, uid)
+            }
             for uid in set(polls) - missing:
                 del polls[uid]
 
@@ -1030,6 +1052,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         names = {pool["name"] for pool in pools if pool.get("name")}
         self.pool_names = names | {str(boot.get("name"))}
+        self.offline_pools = {
+            pool["name"]
+            for pool in pools
+            if pool.get("name") and pool.get("status") == POOL_NOT_IMPORTED
+        }
         if pools:
             self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
             self.present["pool"].add(boot.get("name"))

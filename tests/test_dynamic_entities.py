@@ -364,6 +364,87 @@ def test_datasets_of_a_pool_that_is_gone_do_not_count(run_in_hass):
     run_in_hass(scenario)
 
 
+def _take_tank_offline(server):
+    """Answer as TrueNAS does when the disks of tank are off, next to another pool."""
+    tank = server.results["pool.query"][0]
+    other = {**tank, "id": 2, "guid": "222", "name": "other", "path": "/mnt/other"}
+    server.results["pool.query"] = [
+        {
+            **tank,
+            "status": "OFFLINE",
+            "healthy": False,
+            "scan": None,
+            "topology": None,
+            "size": None,
+            "allocated": None,
+            "free": None,
+        },
+        other,
+    ]
+    server.results["pool.dataset.query"] = [_dataset("other", 5)]
+
+
+@pytest.mark.parametrize("only_pool", [False, True])
+def test_datasets_of_an_offline_pool_wait_for_it(run_in_hass, only_pool):
+    """TrueNAS still lists the pool, and the datasets come back with it."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server)
+        everything = dict(server.results)
+        _take_tank_offline(server)
+        if only_pool:
+            server.results["pool.query"].pop()
+            server.results["pool.dataset.query"] = []
+
+        await _poll(hass, coordinator, POLLS * 2)
+
+        assert hass.states.get(MEDIA).state == "unavailable"
+        assert _registered(hass, MEDIA) is not None
+        assert "tank/Media Files" in coordinator.ds["dataset"]
+        tank = "binary_sensor.truenas_system_tank_healthy"
+        assert hass.states.get(tank).state == "off"
+
+        server.results = everything
+        await _poll(hass, coordinator)
+
+        assert hass.states.get(MEDIA).state != "unavailable"
+
+        # Deleted while its pool is there: that does count
+        _without(server, "pool.dataset.query", "name", "tank/Media Files")
+        await _poll(hass, coordinator, POLLS)
+
+        assert _registered(hass, MEDIA) is None
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("other_pool", ["other", "tank_media"])
+def test_restart_while_a_pool_is_offline_keeps_its_datasets(run_in_hass, other_pool):
+    """After a restart they are only in the registry, by a slug.
+
+    There, tank/Media Files could also be a dataset of a pool named tank_media.
+    """
+
+    async def scenario(hass, server):
+        entry, _ = await _setup(hass, server)
+        _take_tank_offline(server)
+        server.results["pool.query"][1].update(
+            name=other_pool, path=f"/mnt/{other_pool}"
+        )
+        server.results["pool.dataset.query"] = [_dataset(other_pool, 5)]
+
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        coordinator = entry.runtime_data
+        coordinator.stale_after_polls = POLLS
+        await _poll(hass, coordinator, POLLS * 2)
+
+        assert "tank/Media Files" not in coordinator.ds["dataset"]
+        assert _registered(hass, MEDIA) is not None
+
+    run_in_hass(scenario)
+
+
 def test_empty_pool_list_keeps_the_pools_although_the_boot_pool_is_there(run_in_hass):
     """The boot pool is always answered, so it says nothing about the others."""
 

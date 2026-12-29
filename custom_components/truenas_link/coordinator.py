@@ -968,13 +968,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "scrub_start",
                     "source": "scan/start_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "scrub_end",
                     "source": "scan/end_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
@@ -1021,13 +1021,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "scrub_start",
                     "source": "scan/start_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "scrub_end",
                     "source": "scan/end_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
@@ -1558,13 +1558,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "time_started",
                     "source": "job/time_started/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "time_finished",
                     "source": "job/time_finished/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {"name": "job_percent", "source": "job/progress/percent", "default": 0},
@@ -1623,13 +1623,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "time_started",
                     "source": "job/time_started/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "time_finished",
                     "source": "job/time_finished/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {"name": "job_percent", "source": "job/progress/percent", "default": 0},
@@ -1666,7 +1666,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "datetime",
                     "source": "state/datetime/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
             ],

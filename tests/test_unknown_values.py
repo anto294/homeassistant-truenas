@@ -302,6 +302,39 @@ def test_offline_pool_has_unknown_values(run_in_hass, from_the_start):
     run_in_hass(scenario)
 
 
+def test_dates_that_truenas_does_not_have_are_empty(run_in_hass):
+    """A pool without a scrub and a task that never ran have none, and 0 is 1970."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["pool.query"][0]["scan"] = None
+        server.results["replication.query"][0]["job"] = None
+        server.results["pool.snapshottask.query"][0]["state"] = {"state": "PENDING"}
+        await _add_entry(hass)
+
+        for entity_id, names in (
+            (
+                "binary_sensor.truenas_system_tank_healthy",
+                ("Scrub start", "Scrub end"),
+            ),
+            (
+                "sensor.truenas_cloudsync_never_run",
+                ("Time started", "Time finished"),
+            ),
+            (
+                "sensor.truenas_replication_tank_to_backup",
+                ("Time started", "Time finished"),
+            ),
+            ("sensor.truenas_snapshot_tasks_tank_media_files", ("Datetime",)),
+        ):
+            attributes = hass.states.get(entity_id).attributes
+            for name in names:
+                assert name in attributes, entity_id
+                assert attributes[name] is None, entity_id
+
+    run_in_hass(scenario)
+
+
 def test_boot_pool_without_sizes_is_unknown(run_in_hass):
     """TrueNAS may have no sizes for it, which must not fail the poll."""
 

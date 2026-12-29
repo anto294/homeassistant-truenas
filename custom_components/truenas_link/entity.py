@@ -25,7 +25,7 @@ from .const import (
     JOB_ACTIVE_STATES,
 )
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
-from .helper import format_attribute
+from .helper import format_attribute, round_size
 
 _LOGGER = getLogger(__name__)
 
@@ -33,6 +33,11 @@ _LOGGER = getLogger(__name__)
 # a service after 120 seconds by default, so this has to be above that.
 JOB_TIMEOUT = 150
 JOB_LOOK_INTERVAL = 1
+
+# Attributes that change with every write to a pool, and on the entities of all its
+# datasets at once. Home Assistant stores an entity again whenever an attribute changes,
+# so these are rounded. The free space sensor of the pool has the exact value.
+ROUNDED_ATTRIBUTES = ("available", "total")
 
 
 # ---------------------------
@@ -419,6 +424,10 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
         attributes: dict[str, Any] = {ATTR_ATTRIBUTION: ATTRIBUTION}
         for variable in self.entity_description.data_attributes_list:
             if variable in self._data:
-                attributes[format_attribute(variable)] = self._data[variable]
+                value = self._data[variable]
+                if variable in ROUNDED_ATTRIBUTES and value is not None:
+                    value = round_size(value)
+
+                attributes[format_attribute(variable)] = value
 
         return attributes

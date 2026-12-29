@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- The Available attribute of datasets, and Available and Total of pools, are rounded to
+  four digits. Every write to a pool changed them on all its datasets, so Home Assistant
+  stored each of them again every minute: on a system with 29 datasets that was 24 of 47
+  entities per poll, for a number that the free space sensor of the pool has already.
+
 ## [2.3.0b1] - 2026-12-29
 
 A pre-release with what several reviews of the whole integration found. It was tested

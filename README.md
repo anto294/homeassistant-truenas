@@ -168,7 +168,7 @@ If TrueNAS reports no value for a sensor, its state is unknown, not 0. A value o
 
 Pools have no device of their own: their entities are on the **System** device and carry the name of the pool, such as `tank healthy`.
 
-Most entities expose extra details as attributes (for example pool scrub state, disk model and serial, dataset compression and quota, VM memory and vCPUs).
+Most entities expose extra details as attributes (for example pool scrub state, disk model and serial, dataset compression and quota, VM memory and vCPUs). The sizes **Available** and **Total** in them are rounded to four digits, because they change with every write to the pool and Home Assistant would store all its datasets again. The free space sensor of a pool is exact.
 
 ## How data is updated
 

@@ -14,6 +14,7 @@ from .const import (
 )
 
 REDACTED = "**REDACTED**"
+SIZE_DIGITS = 4
 
 
 # ---------------------------
@@ -32,6 +33,14 @@ def format_attribute(attr: str) -> str:
     attr = attr.replace("Ip4 ", "IP4 ")
     attr = attr.replace("Ip6 ", "IP6 ")
     return attr
+
+
+# ---------------------------
+#   round_size
+# ---------------------------
+def round_size(size: int) -> int:
+    """Return a size in bytes with its first four digits, and zeros after them."""
+    return round(size, SIZE_DIGITS - len(str(size)))
 
 
 # ---------------------------

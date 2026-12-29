@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 import pytest
+import yaml
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "truenas_link"
 LANGUAGES = sorted(path.name for path in (COMPONENT / "translations").glob("*.json"))
@@ -61,6 +62,22 @@ def test_placeholders_are_the_same_in_each_text(language):
         assert set(re.findall(r"{(\w+)}", texts[key])) == set(
             re.findall(r"{(\w+)}", text)
         ), key
+
+
+def test_every_action_has_its_texts():
+    """The action picker shows the bare key of an action without them."""
+    actions = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
+    expected = set()
+    for action, definition in actions.items():
+        for path in (
+            action,
+            *(f"{action}.fields.{f}" for f in definition.get("fields", {})),
+        ):
+            expected |= {f"services.{path}.name", f"services.{path}.description"}
+
+    assert {key for key in SOURCE if key.startswith("services.")} == expected
+    # In one place only
+    assert not {"name", "description"} & {key for a in actions.values() for key in a}
 
 
 def test_english_file_is_the_same_as_strings_json():

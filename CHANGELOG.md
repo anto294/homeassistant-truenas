@@ -13,6 +13,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   API version that both know. TrueNAS keeps serving older versions next to its own, so
   an upgrade should not break the integration, not even TrueNAS 28, which is to remove
   the way it logs in. Nothing changes on 25.04, 25.10 and 27.0.
+- The actions have their names and descriptions in Italian, Portuguese (Brazil), Russian,
+  Slovak and Spanish too, and each says which entity to use it on.
 
 ### Changed
 

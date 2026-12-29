@@ -185,5 +185,89 @@
             "title": "Two TrueNAS entries connect to the same system",
             "description": "\"{entry}\" and \"{other}\" connect to the same TrueNAS system. Both keep working, but they poll it twice. Remove the one you do not need in Settings → Devices & services → TrueNAS Link. This goes away with it."
         }
+    },
+    "services": {
+        "cloudsync_run": {
+            "name": "Run cloud sync task",
+            "description": "Runs a cloud sync task. Use it on the sensor of the task."
+        },
+        "cloudsync_abort": {
+            "name": "Abort cloud sync task",
+            "description": "Stops a cloud sync task that is running. Use it on the sensor of the task."
+        },
+        "pool_scrub_start": {
+            "name": "Start pool scrub",
+            "description": "Starts a scrub, or resumes a paused one. Use it on the scan sensor of the pool."
+        },
+        "pool_scrub_pause": {
+            "name": "Pause pool scrub",
+            "description": "Pauses a running scrub. Use it on the scan sensor of the pool."
+        },
+        "pool_scrub_stop": {
+            "name": "Stop pool scrub",
+            "description": "Stops a running or paused scrub. Use it on the scan sensor of the pool."
+        },
+        "replication_run": {
+            "name": "Run replication task",
+            "description": "Runs a replication task. Use it on the sensor of the task."
+        },
+        "dataset_snapshot": {
+            "name": "Create dataset snapshot",
+            "description": "Creates a snapshot of a dataset. Use it on the sensor of the dataset."
+        },
+        "system_reboot": {
+            "name": "Reboot TrueNAS",
+            "description": "Reboots the TrueNAS system. Use it on its uptime sensor."
+        },
+        "system_shutdown": {
+            "name": "Shut down TrueNAS",
+            "description": "Shuts down the TrueNAS system. Use it on its uptime sensor."
+        },
+        "service_start": {
+            "name": "Start service",
+            "description": "Starts a TrueNAS service. Use it on the binary sensor of the service."
+        },
+        "service_stop": {
+            "name": "Stop service",
+            "description": "Stops a TrueNAS service. Use it on the binary sensor of the service."
+        },
+        "service_restart": {
+            "name": "Restart service",
+            "description": "Restarts a TrueNAS service. Use it on the binary sensor of the service."
+        },
+        "service_reload": {
+            "name": "Reload service",
+            "description": "Reloads the configuration of a TrueNAS service. Use it on the binary sensor of the service."
+        },
+        "vm_start": {
+            "name": "Start VM",
+            "description": "Starts a virtual machine. Use it on the binary sensor of the VM.",
+            "fields": {
+                "overcommit": {
+                    "name": "Overcommit memory",
+                    "description": "Starts the VM even if there is not enough free memory."
+                }
+            }
+        },
+        "vm_stop": {
+            "name": "Stop VM",
+            "description": "Shuts down a virtual machine. Use it on the binary sensor of the VM."
+        },
+        "container_start": {
+            "name": "Start container",
+            "description": "Starts a container, on TrueNAS 27.0 and later. Use it on the binary sensor of the container."
+        },
+        "container_stop": {
+            "name": "Stop container",
+            "description": "Stops a container, on TrueNAS 27.0 and later. Use it on the binary sensor of the container."
+        },
+        "app_start": {
+            "name": "Start app",
+            "description": "Starts an app. Use it on the binary sensor of the app."
+        },
+        "app_stop": {
+            "name": "Stop app",
+            "description": "Stops an app. Use it on the binary sensor of the app."
+        }
     }
 }

@@ -102,6 +102,8 @@ def _coordinator(connected_api, pool):
     coordinator = TrueNASCoordinator.__new__(TrueNASCoordinator)
     coordinator.host = "truenas.lan"
     coordinator.api = api.real
+    coordinator.fresh = set()
+    coordinator._missed_polls = {}
     coordinator.present = {}
     coordinator.answered = set()
     coordinator.pool_names = set()

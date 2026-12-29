@@ -7,6 +7,75 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0b3] - 2026-12-29
+
+This beta also contains everything in 2.3.0b1 and 2.3.0b2, and replaces them. None of its
+actions has run on a real system yet either, so restarting a service and updating an app
+are still the most useful things to check.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- If a template or an automation reads one of the attributes under **Removed** in 2.3.0b1
+  or 2.3.0b2, change it first. Where they are gone, they always said the same.
+- Entities are unavailable more often than before, as they no longer keep an old state. An
+  automation that waits for a change from `on` to `off` misses one that happens
+  meanwhile. One that only says `to`, as the examples in the README do, does not.
+
+### Changed
+
+- When you add or reconfigure a system, an error about the API key shows under the API key,
+  no longer under the host.
+- The host can be the address of the web interface as copied from the browser, such as
+  `https://truenas.lan/ui/`. It gave "Unknown hostname". Spaces around the host or the API
+  key are ignored too.
+
+### Fixed
+
+- **Old values no longer pass for current ones.** If TrueNAS went on refusing one query, its
+  entities showed the last values for ever: a pool could stay healthy on a dashboard while
+  it was degraded. They now become unavailable after about five minutes, and are back as
+  soon as the query works. The log says which one fails, as before.
+- For the same reason, everything that TrueNAS does not list is unavailable at once, also
+  if it lists nothing at all. While Docker is not running, which can be the case for a while
+  after TrueNAS starts, it lists no apps, and they were shown as still running. So was a
+  pool as healthy after the only data pool had been exported. Their entities are still not
+  removed for that.
+- After an upgrade of TrueNAS from 25.04, the VMs stayed as they were until Home Assistant
+  was restarted, and new ones did not appear, if 25.04 had an instance that the new
+  release does not list as a VM, such as a container.
+- On a system with hundreds of datasets, Home Assistant stopped for a moment at every
+  poll, because the work to find removed items grew with the square of their number. With
+  600 datasets it was two seconds a minute on a fast computer, and is now a few
+  milliseconds.
+- TrueNAS 27.0 can refuse a good API key once, while it restores its own copy of the keys.
+  Home Assistant then asked for a new key and stopped updating until it got one. The key
+  now counts as wrong only if TrueNAS refuses it twice in a row.
+- An API key whose user may log in but not read the system, as with the `REPLICATION_ADMIN`
+  role alone, was accepted by the setup form. The entry then failed with
+  `'update_available'` as the reason. The form now says that the user needs at least the
+  `READONLY_ADMIN` role, and so does an entry whose user lost it.
+- The log no longer says that the connection failed when the integration is reloaded in the
+  middle of a poll, which it also does by itself when TrueNAS gives a disk another
+  identifier.
+- The CPU, memory and network sensors could stop at their last values for weeks, and look
+  fine. If TrueNAS refused all of them once, it was only asked again after the connection
+  had been lost. It is now asked again at the next poll. While its reporting service is not
+  running, TrueNAS leaves them out of its answer, and they are now unknown.
+- An update of TrueNAS that was already known is no longer hidden for twelve hours when
+  TrueNAS cannot reach its update server at the next check.
+- On TrueNAS 25.04, reading the disk temperatures could wake up sleeping disks every few
+  minutes. They are now left alone, and the temperature of such a disk is unknown until it
+  wakes up. Later releases read the temperatures by themselves anyway.
+- An action failed if TrueNAS or the network had closed the connection since the last poll. It
+  now goes out over a new one, which matters most for a shutdown on low battery. An action
+  that was already sent is never repeated.
+- The **System** device shows the new version of TrueNAS after an upgrade, without a restart
+  of Home Assistant.
+- On hardware that tells no product or manufacturer, the devices no longer say `None by
+  None`.
+
 ## [2.3.0b2] - 2026-12-29
 
 This beta also contains everything in 2.3.0b1, and replaces that pre-release. None of its
@@ -857,7 +926,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...HEAD
+[2.3.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...v2.3.0b3
 [2.3.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...v2.3.0b2
 [2.3.0b1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...v2.3.0b1
 [2.2.2]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...v2.2.2

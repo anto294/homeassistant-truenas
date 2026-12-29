@@ -31,6 +31,8 @@ ERROR_CANNOT_CONNECT = "cannot_connect"
 ERROR_REFUSED = "connection_refused"
 ERROR_UNREACHABLE = "host_unreachable"
 ERROR_TIMEOUT = "handshake_timeout"
+# The key itself is good, unlike with "invalid_key"
+ERROR_NO_ACCESS = "no_access"
 CONNECT_ERRNOS = {
     errno.ECONNREFUSED: ERROR_REFUSED,
     errno.EHOSTUNREACH: ERROR_UNREACHABLE,
@@ -182,16 +184,10 @@ class TrueNASAPI(object):
                 return False
 
             try:
-                payload = {
-                    "method": "auth.login_with_api_key",
-                    "jsonrpc": "2.0",
-                    "id": 0,
-                    "params": [self._api_key],
-                }
-                await self._ws.send_str(json.dumps(payload))
-                message = await self._receive()
-                data = json.loads(message)
-                self._connected = bool(data["result"])
+                # TrueNAS 27.0 can refuse a good key once. If it finds that its own copy
+                # of the keys is gone, it makes a new one, but still answers no. Only a
+                # second no means that the key is wrong, and that the user has to act.
+                self._connected = await self._login() or await self._login()
                 if not self._connected:
                     self._error = "invalid_key"
                     await self.disconnect()
@@ -206,6 +202,23 @@ class TrueNASAPI(object):
                 return False
 
             return self._connected
+
+    # ---------------------------
+    #   _login
+    # ---------------------------
+    async def _login(self) -> bool:
+        """Send the key, and return whether TrueNAS accepts it."""
+        if self._ws is None:
+            raise ConnectionError("not connected")
+
+        payload = {
+            "method": "auth.login_with_api_key",
+            "jsonrpc": "2.0",
+            "id": 0,
+            "params": [self._api_key],
+        }
+        await self._ws.send_str(json.dumps(payload))
+        return bool(json.loads(await self._receive())["result"])
 
     # ---------------------------
     #   _api_version
@@ -360,6 +373,13 @@ class TrueNASAPI(object):
         return self._connected
 
     # ---------------------------
+    #   closed
+    # ---------------------------
+    def closed(self) -> bool:
+        """Return whether close() ended the connection, so on purpose."""
+        return self._closed
+
+    # ---------------------------
     #   connection_test
     # ---------------------------
     async def connection_test(self) -> tuple[bool, str]:
@@ -370,7 +390,12 @@ class TrueNASAPI(object):
                 self.system_id = await self.read_system_id()
                 # Last, because each query replaces the error code
                 info = await self.query("system.info")
-                hostname = info.get("hostname") if isinstance(info, dict) else None
+                if not isinstance(info, dict):
+                    # Nothing works without this one, and a user can have a role that
+                    # may log in but not read it
+                    return False, self._error or ERROR_NO_ACCESS
+
+                hostname = info.get("hostname")
                 self.hostname = hostname if isinstance(hostname, str) else None
 
             return self._connected, self._error
@@ -459,7 +484,26 @@ class TrueNASAPI(object):
     #   call
     # ---------------------------
     async def call(self, service: str, params: Any = {}) -> Any:
-        """Return the result of a call, raising a TrueNASError if it fails."""
+        """Return the result of a call, raising a TrueNASError if it fails.
+
+        That a connection was closed since the last poll only shows when it is used.
+        Nothing was sent then, so the call gets another try over a new connection: a
+        shutdown on low battery has only this one chance.
+        """
+        reused = self.connected()
+        try:
+            return await self._call(service, params)
+        except TrueNASConnectionError as e:
+            if e.request_sent or not reused:
+                raise
+
+        return await self._call(service, params)
+
+    # ---------------------------
+    #   _call
+    # ---------------------------
+    async def _call(self, service: str, params: Any) -> Any:
+        """Make a call, over the connection there is or a new one."""
         if not self.connected():
             await self.connect()
 

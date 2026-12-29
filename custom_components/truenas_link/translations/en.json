@@ -42,6 +42,7 @@
         },
         "error": {
             "invalid_key": "Login failed, invalid API key.",
+            "no_access": "TrueNAS accepts the API key, but does not let it read the system. Its user needs at least the READONLY_ADMIN role.",
             "host_unreachable": "Connection failed, no route to TrueNAS. Check the host and your network.",
             "connection_refused": "Connection failed, connection refused.",
             "handshake_timeout": "Connection failed, timed out while waiting for handshake response.",
@@ -109,6 +110,9 @@
         },
         "api_key_rejected": {
             "message": "TrueNAS {host} rejected the API key."
+        },
+        "no_access": {
+            "message": "TrueNAS {host} accepts the API key, but does not let it read the system. Its user needs at least the READONLY_ADMIN role."
         },
         "update_failed": {
             "message": "Could not get data from TrueNAS {host}: the connection failed."

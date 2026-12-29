@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import logging
 
 from homeassistant.config_entries import ConfigEntryState
@@ -11,6 +12,7 @@ import pytest
 
 from custom_components.truenas_link import async_remove_config_entry_device
 from custom_components.truenas_link.const import DOMAIN
+from custom_components.truenas_link.coordinator import OUTDATED_AFTER_POLLS
 
 from .conftest import async_add_entry
 from .sample_data import answers
@@ -254,6 +256,126 @@ def test_update_status_on_25_10(run_in_hass, status, available):
         entry = await async_add_entry(hass)
 
         assert entry.runtime_data.ds["system_info"]["update_available"] is available
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("25.04", "25.10"), ("25.04", "27.0"), ("25.10", "27.0"), ("27.0", "25.10")],
+)
+def test_upgrade_in_place_ends_like_a_new_entry(run_in_hass, before, after):
+    """Without a reload. What only the old release listed must not disturb the new one."""
+
+    def states(hass):
+        return {
+            s.entity_id: s.state
+            for s in hass.states.async_all()
+            if s.state != "unavailable" and "uptime" not in s.entity_id
+        }
+
+    async def scenario(hass, server):
+        server.results = answers(after)
+        entry = await async_add_entry(hass)
+        fresh = states(hass)
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+        server.results = answers(before)
+        entry = await async_add_entry(hass)
+        server.results = answers(after)
+        coordinator = entry.runtime_data
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        for _ in range(OUTDATED_AFTER_POLLS + 1):
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert states(hass) == fresh
+        if before == "25.04":
+            # A container there, which vm.query does not know
+            alpine = hass.states.get("binary_sensor.truenas_vms_alpine")
+            assert alpine.state == "unavailable"
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("version", ["25.04", "25.10"])
+def test_vm_that_is_gone_keeps_its_last_values(run_in_hass, version):
+    """Its memory was converted again at every poll, down to 0 in the diagnostics."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        coordinator = (await async_add_entry(hass)).runtime_data
+        method = "virt.instance.query" if version == "25.04" else "vm.query"
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
+
+        server.results[method] = [
+            vm for vm in server.results[method] if vm["name"] != "win11"
+        ]
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("errname", "state"),
+    [
+        # The update server cannot be reached, which is no news about updates
+        ("ENETUNREACH", "on"),
+        ("ETIMEDOUT", "on"),
+        ("EFAULT", "on"),
+        # There is none, or it is installed and waits for a reboot
+        ("ENOPKG", "off"),
+        ("EREBOOTREQUIRED", "off"),
+    ],
+)
+def test_update_check_that_failed_on_truenas(run_in_hass, errname, state):
+    """TrueNAS answers, but says that it could not find out."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        coordinator = (await async_add_entry(hass)).runtime_data
+        assert hass.states.get("update.truenas_system").state == "on"
+
+        server.results["update.status"] = {
+            "code": "ERROR",
+            "error": {"errname": errname, "reason": "reason"},
+            "status": None,
+        }
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+
+        assert hass.states.get("update.truenas_system").state == state
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("version", ["25.04", "25.10", "27.0"])
+@pytest.mark.parametrize("available", [False, True])
+def test_failed_update_check_changes_nothing(run_in_hass, version, available):
+    """It is no news of an update, and does not take back the one there is."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        method = "update.check_available" if version == "25.04" else "update.status"
+        if not available:
+            server.errors[method] = "[EFAULT] broken"
+        elif version == "25.04":
+            server.results[method] = {"status": "AVAILABLE", "version": "99.0"}
+        coordinator = (await async_add_entry(hass)).runtime_data
+        assert coordinator.ds["system_info"]["update_available"] is available
+
+        server.errors[method] = "[EFAULT] broken"
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        await coordinator.async_refresh()
+
+        assert coordinator.ds["system_info"]["update_available"] is available
+        state = hass.states.get("update.truenas_system").state
+        assert state == ("on" if available else "off")
 
     run_in_hass(scenario)
 

@@ -141,6 +141,25 @@ async def _async_set_missing_unique_id(
 
 
 # ---------------------------
+#   async_update_system_version
+# ---------------------------
+@callback
+def async_update_system_version(
+    hass: HomeAssistant, coordinator: TrueNASCoordinator
+) -> None:
+    """Show the version that TrueNAS runs now on its device.
+
+    Home Assistant reads it when entities are added, and an upgrade of TrueNAS adds none:
+    the entry goes on with a new connection.
+    """
+    registry = dr.async_get(hass)
+    device = registry.async_get(coordinator.system_device_id or "")
+    version = system_device_info(coordinator).sw_version
+    if isinstance(device, dr.DeviceEntry) and device.sw_version != version:
+        registry.async_update_device(device.id, sw_version=version)
+
+
+# ---------------------------
 #   async_setup_entry
 # ---------------------------
 async def async_setup_entry(
@@ -178,11 +197,15 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
     @callback
-    def async_update_entities() -> None:
-        """Remove the entities of what has been gone from TrueNAS for a while."""
+    def async_update_registries() -> None:
+        """Follow in the registries what a poll found."""
+        async_update_system_version(hass, coordinator)
+        # What has been gone from TrueNAS for a while
         async_remove_stale_entities(hass, config_entry)
 
-    config_entry.async_on_unload(coordinator.async_add_listener(async_update_entities))
+    config_entry.async_on_unload(
+        coordinator.async_add_listener(async_update_registries)
+    )
     return True
 
 

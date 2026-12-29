@@ -59,9 +59,42 @@ UPTIME_TOLERANCE = 10
 # The job of a system update. 25.10 moved it from update.update to update.run.
 SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
 
+# The errors of update.status that mean that there is nothing to install. With any other,
+# such as when the update server cannot be reached, TrueNAS does not know.
+NO_UPDATE_ERRORS = ("ENOPKG", "EREBOOTREQUIRED", "EHAUNAVAILABLE")
+
 # Status of a pool that TrueNAS knows but has not imported, such as when its disks are
 # off. pool.query lists such a pool, with null sizes and no scan.
 POOL_NOT_IMPORTED = "OFFLINE"
+
+# Polls in a row that a query can go without an answer before what it gave counts as out
+# of date, about five minutes. One failure says little, and keeps the last values.
+OUTDATED_AFTER_POLLS = 5
+
+# The query that a value comes from, by its name in _missed_polls, if it is not the one
+# that lists the section of its entity
+QUERY_OF_VALUE = {
+    "alerts_active": "alerts",
+    "alerts_critical": "alerts",
+    "reboot_required": "rebootinfo",
+    # The free space of a pool is that of its root dataset
+    "available": "dataset",
+    "temperature": "temperatures",
+    **dict.fromkeys(
+        (
+            "cpu_temperature",
+            "cpu_usage",
+            "load_shortterm",
+            "load_midterm",
+            "load_longterm",
+            "memory-usage_percent",
+            "cache_size-arc_value",
+            "rx",
+            "tx",
+        ),
+        "systemstats",
+    ),
+}
 
 # First "<major>.<minor>" pair in a TrueNAS version string
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
@@ -179,6 +212,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.present: dict[str, set[Any]] = {}
         # Sections whose answer in the current poll was a list with something in it
         self.answered: set[str] = set()
+        # Queries that TrueNAS answered in the current poll: the sections of ds, and those
+        # in QUERY_OF_VALUE, "boot" and "memory"
+        self.fresh: set[str] = set()
+        # Polls in a row that each of them went without an answer
+        self._missed_polls: dict[str, int] = {}
         # Names of the pools in TrueNAS' last answer, and of those not imported
         self.pool_names: set[str] = set()
         self.offline_pools: set[str] = set()
@@ -214,6 +252,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         """Update TrueNAS data."""
         self.answered = set()
+        self.fresh = set()
         # Not waiting for the interval to pass: the next poll may be a minute after it
         next_poll_at = monotonic() - self.last_login + UPDATE_INTERVAL
         if not self.api.connected():
@@ -265,12 +304,18 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.last_updatecheck_update = datetime.now().replace(microsecond=0)
 
         if not self.api.connected():
+            if self.api.closed() and self.last_update_success:
+                # The entry was unloaded or reloaded meanwhile. TrueNAS did not fail, so
+                # the log should not say so.
+                return self.ds
+
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="update_failed",
                 translation_placeholders={"host": self.host},
             )
 
+        self._count_missed_polls()
         self._forget_stale_items()
         return self.ds
 
@@ -292,6 +337,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             await part()
         except Exception:
+            self.fresh.discard(name)
             if section:
                 self.ds[section] = before
                 self.answered.discard(section)
@@ -325,30 +371,58 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 item[key] for item in source if isinstance(item, dict) and item.get(key)
             }
             self.present[section] = uids
+            self.fresh.add(section)
             if uids:
                 self.answered.add(section)
 
         return source
 
     # ---------------------------
+    #   _count_missed_polls
+    # ---------------------------
+    def _count_missed_polls(self) -> None:
+        """Count the polls in a row that each query went without an answer."""
+        for query in {*self.ds, *QUERY_OF_VALUE.values(), "boot", "memory"}:
+            missed = self._missed_polls.get(query, 0) + 1
+            self._missed_polls[query] = 0 if query in self.fresh else missed
+
+    # ---------------------------
+    #   is_outdated
+    # ---------------------------
+    def is_outdated(self, section: str, uid: Any = None, value: str = "") -> bool:
+        """Return whether a value is from a query that has failed for some polls.
+
+        A failed query keeps the last values, as the next one may well work. But if it
+        goes on failing, a pool that was healthy hours ago must not pass for healthy.
+        """
+        query = QUERY_OF_VALUE.get(value, section)
+        if section == "pool" and uid in BOOT_POOL_NAMES:
+            queries = {"boot"}
+        elif section == "system_info":
+            # Not a list of items, so its values do not need the query of the others
+            queries = {query}
+        else:
+            queries = {section, query}
+
+        return any(
+            self._missed_polls.get(name, 0) >= OUTDATED_AFTER_POLLS for name in queries
+        )
+
+    # ---------------------------
     #   is_missing
     # ---------------------------
     def is_missing(self, section: str, uid: Any) -> bool:
-        """Return whether TrueNAS no longer lists an item it knows the section of.
+        """Return whether TrueNAS does not list an item, so its entities are unavailable.
 
-        An empty list does not count, as Docker restarting empties the apps. For the
-        same reason a dataset does not count while its pool is not listed. If the pool
-        is listed but not imported, though, none of its datasets is there.
+        The reason does not matter here: whatever they showed last is over. An empty list
+        is what TrueNAS answers for the apps while Docker is not running.
         """
         pool = (self.ds[section].get(uid) or {}).get("pool")
         if section == "dataset" and pool in self.offline_pools:
             return True
 
         present = self.present.get(section)
-        if not present or uid in present:
-            return False
-
-        return section != "dataset" or pool in self.pool_names
+        return present is not None and uid not in present
 
     # ---------------------------
     #   is_removable
@@ -356,14 +430,16 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_removable(self, section: str, uid: Any) -> bool:
         """Return whether a missing item counts towards its removal.
 
-        TrueNAS still lists a pool that is not imported, as OFFLINE, but not its
-        datasets. They are missing, so unavailable, but they come back with the pool.
+        It does not if it may well come back: with Docker, after an empty list, or with
+        its pool. TrueNAS does not list the datasets of a pool that is not imported, which
+        is OFFLINE if TrueNAS still knows it.
         """
-        if not self.is_missing(section, uid):
+        if not self.present.get(section) or not self.is_missing(section, uid):
             return False
 
         item = self.ds[section].get(uid) or {}
-        return section != "dataset" or item.get("pool") not in self.offline_pools
+        imported = self.pool_names - self.offline_pools
+        return section != "dataset" or item.get("pool") in imported
 
     # ---------------------------
     #   _forget_stale_items
@@ -389,9 +465,21 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ---------------------------
     async def get_systeminfo(self) -> None:
         """Get system info from TrueNAS."""
+        info = await self.api.query("system.info")
+        if info is None and self.api.connected() and not self.ds["system_info"]:
+            # Refused, with nothing from an earlier poll to go on with
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="no_access",
+                translation_placeholders={"host": self.host},
+            )
+
+        if info is not None:
+            self.fresh.add("system_info")
+
         self.ds["system_info"] = parse_api(
             data=self.ds["system_info"],
-            source=await self.api.query("system.info"),
+            source=info,
             vals=[
                 {"name": "version", "default": "unknown"},
                 {"name": "hostname", "default": "unknown"},
@@ -612,7 +700,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.ds["system_info"]["update_version"] = self.ds["system_info"]["version"]
 
         self.ds["system_info"]["update_available"] = (
-            self.ds["system_info"]["update_status"] == "AVAILABLE"
+            self.ds["system_info"].get("update_status") == "AVAILABLE"
         )
 
     # ---------------------------
@@ -623,11 +711,21 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         update.check_available was removed in 25.10. update.status returns
         {"code": "NORMAL"|"ERROR", "status": {"new_version": {"version": ...}}}
-        where new_version is null when the system is up to date.
+        where new_version is null when the system is up to date. With ERROR, status is
+        null, and "error" has the "errname".
         """
+        status = await self.api.query("update.status")
+        if not isinstance(status, dict) or (
+            status.get("code") == "ERROR"
+            and from_entry(status, "error/errname", None) not in NO_UPDATE_ERRORS
+        ):
+            # Keep what the last check said. Going on would take the version that is
+            # installed, which update_version holds without an update, for a new one.
+            return
+
         self.ds["system_info"] = parse_api(
             data=self.ds["system_info"],
-            source=await self.api.query("update.status"),
+            source=status,
             vals=[
                 {"name": "update_code", "source": "code", "default": "unknown"},
                 {
@@ -693,6 +791,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             alert.get("level") in CRITICAL_ALERT_LEVELS for alert in active
         )
         system_info["alert_messages"] = messages
+        self.fresh.add("alerts")
 
     # ---------------------------
     #   get_rebootinfo
@@ -710,6 +809,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ]
         self.ds["system_info"]["reboot_required"] = bool(reasons)
         self.ds["system_info"]["reboot_required_reasons"] = reasons
+        self.fresh.add("rebootinfo")
 
     # ---------------------------
     #   get_systemstats
@@ -747,42 +847,20 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "aggregate": True,
         }
 
-        reporting_path = "reporting.netdata_get_data"
+        tmp_graph = await self._async_get_graphs(tmp_graphs, tmp_query)
+        if tmp_graph is None:
+            return
 
-        tmp_graph = await self.api.query(reporting_path, params=[tmp_graphs, tmp_query])
-
-        if not isinstance(tmp_graph, list):
-            if not self.api.connected():
-                # Connection lost: try again on the next refresh
-                return
-
-            # TrueNAS rejected the request. A single graph it cannot serve
-            # (cputemp on some hardware, a removed interface) fails the whole
-            # call, so query each graph on its own, keep the ones that work
-            # and stop requesting the failing ones.
-            tmp_graph = []
-            tmp_errored = []
-            for tmp in tmp_graphs:
-                tmp_single = await self.api.query(
-                    reporting_path, params=[[tmp], tmp_query]
-                )
-                if isinstance(tmp_single, list):
-                    tmp_graph.extend(tmp_single)
-                elif not self.api.connected():
-                    return
-                else:
-                    tmp_errored.append(self._systemstats_graph_key(tmp))
-
-            if tmp_errored:
-                self._systemstats_errored.extend(tmp_errored)
-                _LOGGER.warning(
-                    "TrueNAS %s fetching following graphs failed, check your NAS: %s",
-                    self.host,
-                    ", ".join(
-                        f"{name} ({identifier})" if identifier else name
-                        for name, identifier in tmp_errored
-                    ),
-                )
+        self.fresh.add("systemstats")
+        # TrueNAS leaves out a graph that it has no data for, as all are while netdata
+        # is not running, and one that it refused is not asked for again. Without a value
+        # they are unknown, and the last one would pass for a reading.
+        answered = {self._systemstats_graph_key(graph) for graph in tmp_graph}
+        tmp_graph = tmp_graph + [
+            {**graph, "aggregations": None}
+            for graph in tmp_graphs
+            if self._systemstats_graph_key(graph) not in answered
+        ]
 
         for i in range(len(tmp_graph)):
             if "name" not in tmp_graph[i]:
@@ -838,8 +916,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 # A moment without samples says nothing about the memory in use,
                 # so keep the last known values, or unknown if there are none yet.
                 if self._systemstats_mean(tmp_graph[i]).get("available") is None:
+                    if self.is_outdated("memory"):
+                        for tmp_var in ("used_value", "free_value", "usage_percent"):
+                            self.ds["system_info"][f"memory-{tmp_var}"] = None
+
                     continue
 
+                self.fresh.add("memory")
                 self._systemstats_process(tmp_arr, tmp_graph[i], "memory")
                 tmp_total = float(self.ds["system_info"]["memory-total_value"] or 0)
                 if tmp_total > 0:
@@ -860,16 +943,63 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._systemstats_process(tmp_arr, tmp_graph[i], "arcsize")
 
     # ---------------------------
+    #   _async_get_graphs
+    # ---------------------------
+    async def _async_get_graphs(
+        self, graphs: list[dict[str, Any]], query: dict[str, Any]
+    ) -> list[dict[str, Any]] | None:
+        """Return what TrueNAS answers for some graphs, or None if that fails.
+
+        A single graph it cannot serve (cputemp on some hardware, a removed interface)
+        fails the whole call. So then it gets each graph on its own, to keep the ones
+        that work and stop requesting the others. If it refuses all of them, it is not
+        about one of them, and all get another try at the next poll.
+        """
+        path = "reporting.netdata_get_data"
+        answer = await self.api.query(path, params=[graphs, query])
+        if isinstance(answer, list):
+            return answer
+
+        answer = []
+        refused = []
+        for graph in graphs:
+            if not self.api.connected():
+                return None
+
+            single = await self.api.query(path, params=[[graph], query])
+            if isinstance(single, list):
+                answer.extend(single)
+            else:
+                refused.append(self._systemstats_graph_key(graph))
+
+        if not self.api.connected() or len(refused) == len(graphs):
+            return None
+
+        if refused:
+            self._systemstats_errored.extend(refused)
+            _LOGGER.warning(
+                "TrueNAS %s fetching following graphs failed, check your NAS: %s",
+                self.host,
+                ", ".join(
+                    f"{name} ({identifier})" if identifier else str(name)
+                    for name, identifier in refused
+                ),
+            )
+
+        return answer
+
+    # ---------------------------
     #   _systemstats_graph_key
     # ---------------------------
     @staticmethod
-    def _systemstats_graph_key(graph: dict[str, Any]) -> tuple[str, str | None]:
-        """Return the (name, identifier) pair that identifies a requested graph.
+    def _systemstats_graph_key(graph: dict[str, Any]) -> tuple[Any, Any]:
+        """Return the (name, identifier) pair that identifies a graph.
 
-        Interfaces share the graph name "interface", so the identifier is
-        needed to skip only the interface that failed.
+        Interfaces share the graph name "interface", so the identifier is needed to
+        tell them apart. TrueNAS answers the others with their name as the identifier.
         """
-        return graph["name"], graph.get("identifier")
+        name = graph.get("name")
+        return name, graph.get("identifier") if name == "interface" else None
 
     # ---------------------------
     #   _systemstats_mean
@@ -1104,6 +1234,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vals["total"] = total
             vals["usage"] = round(used / total * 100) if total else total
 
+        if isinstance(tmp_pools, list):
+            self.fresh.add("pool")
+
+        if isinstance(tmp_boot, dict):
+            self.fresh.add("boot")
+
     # ---------------------------
     #   _seen_pools
     # ---------------------------
@@ -1123,9 +1259,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for pool in pools
             if pool.get("name") and pool.get("status") == POOL_NOT_IMPORTED
         }
+        self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
+        self.present["pool"].add(boot.get("name"))
         if pools:
-            self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
-            self.present["pool"].add(boot.get("name"))
             self.answered.add("pool")
 
     # ---------------------------
@@ -1269,15 +1405,19 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        # Get disk temperatures
+        # Get disk temperatures. 25.04 asks the disks, which can wake up those that sleep
+        # unless it is told not to. Later releases read them every 5 minutes anyway.
         temps = await self.api.query(
             "disk.temperatures",
-            params={},
+            params=(
+                {} if self.version_at_least(25, 10) else [[], {"powermode": "STANDBY"}]
+            ),
         )
 
         # None: the query failed, so keep the last values. If TrueNAS answers without
         # a disk, it has no temperature to report for it now.
         if isinstance(temps, dict):
+            self.fresh.add("temperatures")
             for uid, vals in self.ds["disk"].items():
                 self.ds["disk"][uid]["temperature"] = temps.get(vals["name"])
                 # looks for devname here, and returns devname temp to uid disk
@@ -1348,11 +1488,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _get_vm_libvirt(self) -> None:
         """Get VMs with vm.query (TrueNAS 25.10+).
 
-        25.10 dropped the Incus based virt.instance API and went back to the
-        libvirt vm.* API. Entries are keyed by name, like virt.instance used
-        to be, so "id" keeps holding the name and entity unique ids stay the
-        same. The numeric libvirt id that vm.start/vm.stop expect is stored
-        in "vm_id".
+        VMs are in the libvirt vm.* API again since 25.04.2, next to the Incus instances
+        of virt.instance.*. 25.10 only has containers there, which are not read yet.
+        Entries are keyed by name, as those of virt.instance are, so "id" keeps holding
+        the name and entity unique ids stay the same. The numeric libvirt id that
+        vm.start and vm.stop expect is stored in "vm_id".
         """
         tmp_source = self._seen(
             "vm",
@@ -1397,22 +1537,27 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["vm"].items():
+        # Only what was in the answer. One that is gone has nothing new to convert, and
+        # one that is left from before an upgrade from 25.04 does not have these fields.
+        for uid in self.present["vm"]:
             vm = self.ds["vm"][uid]
             vm["id"] = uid
             vm["type"] = "VM"
             # Only an instance of 25.04 has one, so nothing to keep after an upgrade
             vm.pop("image", None)
-            vm["cpu"] = vals["vcpus"] * vals["cores"] * vals["threads"]
+            vm["cpu"] = vm["vcpus"] * vm["cores"] * vm["threads"]
             # vm.query reports memory in MiB, the sensor exposes GiB
-            vm["memory"] = round(vals["memory"] / 1024, 1)
-            vm["running"] = vals["status"] == "RUNNING"
+            vm["memory"] = round(vm["memory"] / 1024, 1)
+            vm["running"] = vm["status"] == "RUNNING"
 
     # ---------------------------
     #   _get_vm_virt
     # ---------------------------
     async def _get_vm_virt(self) -> None:
-        """Get VMs and containers with virt.instance.query (TrueNAS 25.04)."""
+        """Get VMs and containers with virt.instance.query (TrueNAS 25.04).
+
+        The VMs that 25.04.2 and later also have in vm.* are not read yet.
+        """
         tmp_source = self._seen(
             "vm",
             "id",
@@ -1454,13 +1599,14 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["vm"].items():
+        # Only what was in the answer, as one that is gone has nothing new to convert
+        for uid in self.present["vm"]:
+            vm = self.ds["vm"][uid]
             # In bytes. null is an instance without a limit, as new ones are.
-            if vals["memory"] is not None:
-                self.ds["vm"][uid]["memory"] = round(
-                    vals["memory"] / 1024 / 1024 / 1024
-                )
-            self.ds["vm"][uid]["running"] = vals["status"] == "RUNNING"
+            if vm["memory"] is not None:
+                vm["memory"] = round(vm["memory"] / 1024 / 1024 / 1024)
+
+            vm["running"] = vm["status"] == "RUNNING"
 
     # ---------------------------
     #   get_container
@@ -1469,8 +1615,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get containers with container.query (TrueNAS 27.0+).
 
         Containers got their own container.* API in 27.0. Older releases have
-        no such namespace (25.04 listed containers through virt.instance.*,
-        which get_vm already covers), so nothing is queried there.
+        them in virt.instance.*, which get_vm covers for 25.04. Those of 25.10
+        are not read yet, so nothing is queried there.
         Entries are keyed by name, like VMs, and the numeric id that
         container.start/container.stop expect is stored in "container_id".
         """
@@ -1517,13 +1663,15 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["container"].items():
+        # Only what was in the answer, as one that is gone has nothing new to convert
+        for uid in self.present["container"]:
             container = self.ds["container"][uid]
             container["id"] = uid
             # Memory limit in MiB, null means no limit (host memory is shared)
-            if isinstance(vals["memory"], int):
-                container["memory"] = round(vals["memory"] / 1024, 1)
-            container["running"] = vals["status"] == "RUNNING"
+            if container["memory"] is not None:
+                container["memory"] = round(container["memory"] / 1024, 1)
+
+            container["running"] = container["status"] == "RUNNING"
 
     # ---------------------------
     #   get_cloudsync

@@ -15,6 +15,8 @@ def _coordinator(api):
     coordinator = TrueNASCoordinator.__new__(TrueNASCoordinator)
     coordinator.host = "truenas.lan"
     coordinator.api = api.real
+    coordinator.fresh = set()
+    coordinator._missed_polls = {}
     coordinator.ds = {"system_info": {"hostname": "nas"}}
     return coordinator
 

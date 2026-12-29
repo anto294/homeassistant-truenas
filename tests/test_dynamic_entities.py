@@ -7,7 +7,7 @@ import logging
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
-from custom_components.truenas_link import async_remove_config_entry_device
+from custom_components.truenas_link import async_remove_config_entry_device, stale
 from custom_components.truenas_link.const import DOMAIN, STALE_AFTER_POLLS
 
 from .conftest import async_add_entry
@@ -207,6 +207,32 @@ def test_deleted_item_goes_unavailable_then_is_removed(run_in_hass):
     run_in_hass(scenario)
 
 
+def test_work_of_a_poll_does_not_grow_with_the_square_of_the_items(
+    run_in_hass, monkeypatch
+):
+    """With hundreds of datasets, it kept Home Assistant from doing anything else."""
+    count = 60
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server)
+        server.results["pool.dataset.query"] += [
+            _dataset(f"tank/layer{number}", number) for number in range(count)
+        ]
+        await _poll(hass, coordinator)
+
+        calls = []
+        unique_id = stale._unique_id
+        monkeypatch.setattr(
+            stale, "_unique_id", lambda *args: calls.append(args) or unique_id(*args)
+        )
+        await _poll(hass, coordinator)
+
+        # One for each dataset, and some for the other items
+        assert count < len(calls) < 2 * count
+
+    run_in_hass(scenario)
+
+
 def test_item_that_comes_back_in_time_loses_nothing(run_in_hass):
     """The wait starts over, and nothing is removed."""
 
@@ -249,17 +275,22 @@ def test_item_that_comes_back_after_its_removal_gets_the_same_ids(run_in_hass):
 
 
 def test_failed_query_is_not_a_deletion(run_in_hass):
-    """Values stay, entities stay available, and no poll counts."""
+    """No poll counts, however long it goes on."""
 
     async def scenario(hass, server):
         _, coordinator = await _setup(hass, server)
         value = hass.states.get(MEDIA).state
         server.errors["pool.dataset.query"] = "[EBUSY] busy"
 
-        await _poll(hass, coordinator, POLLS * 3)
-
+        await _poll(hass, coordinator, POLLS)
         assert hass.states.get(MEDIA).state == value
+
+        await _poll(hass, coordinator, POLLS * 3)
         assert _registered(hass, MEDIA) is not None
+
+        server.errors.clear()
+        await _poll(hass, coordinator)
+        assert hass.states.get(MEDIA).state == value
 
     run_in_hass(scenario)
 
@@ -313,17 +344,23 @@ def test_poll_that_fails_is_not_a_deletion(run_in_hass):
     ],
 )
 def test_empty_list_never_removes_a_section(run_in_hass, method, entity_id):
-    """Docker restarting or a pool still importing leave a list empty for a while."""
+    """TrueNAS lists no app while Docker is not running, and they are not running then."""
 
     async def scenario(hass, server):
         _, coordinator = await _setup(hass, server)
         value = hass.states.get(entity_id).state
+        everything = server.results[method]
         server.results[method] = []
 
-        await _poll(hass, coordinator, POLLS * 5)
+        await _poll(hass, coordinator)
+        assert hass.states.get(entity_id).state == "unavailable"
 
-        assert hass.states.get(entity_id).state == value
+        await _poll(hass, coordinator, POLLS * 5)
         assert _registered(hass, entity_id) is not None
+
+        server.results[method] = everything
+        await _poll(hass, coordinator)
+        assert hass.states.get(entity_id).state == value
 
     run_in_hass(scenario)
 
@@ -343,10 +380,12 @@ def test_stopped_apps_are_not_deleted(run_in_hass):
 
 
 def test_datasets_of_a_pool_that_is_gone_do_not_count(run_in_hass):
-    """A pool can be exported or still importing: its datasets are not deleted."""
+    """A pool can be exported, and imported again: its datasets are not deleted."""
 
     async def scenario(hass, server):
         _, coordinator = await _setup(hass, server)
+        value = hass.states.get(MEDIA).state
+        before = {m: server.results[m] for m in ("pool.query", "pool.dataset.query")}
         other = {
             **server.results["pool.query"][0],
             "guid": "222",
@@ -358,8 +397,13 @@ def test_datasets_of_a_pool_that_is_gone_do_not_count(run_in_hass):
 
         await _poll(hass, coordinator, POLLS * 2)
 
-        assert hass.states.get(MEDIA).state != "unavailable"
+        # Their size is not that of a moment ago: they are not there
+        assert hass.states.get(MEDIA).state == "unavailable"
         assert _registered(hass, MEDIA) is not None
+
+        server.results.update(before)
+        await _poll(hass, coordinator)
+        assert hass.states.get(MEDIA).state == value
 
     run_in_hass(scenario)
 
@@ -450,13 +494,21 @@ def test_empty_pool_list_keeps_the_pools_although_the_boot_pool_is_there(run_in_
 
     async def scenario(hass, server):
         _, coordinator = await _setup(hass, server)
+        pools = server.results["pool.query"]
         server.results["pool.query"] = []
+        tank = "binary_sensor.truenas_system_tank_healthy"
 
         await _poll(hass, coordinator, POLLS * 2)
 
-        tank = "binary_sensor.truenas_system_tank_healthy"
-        assert hass.states.get(tank).state != "unavailable"
+        # Not healthy: TrueNAS says that it is not there
+        assert hass.states.get(tank).state == "unavailable"
         assert _registered(hass, tank) is not None
+        boot = "binary_sensor.truenas_system_boot_pool_healthy"
+        assert hass.states.get(boot).state == "on"
+
+        server.results["pool.query"] = pools
+        await _poll(hass, coordinator)
+        assert hass.states.get(tank).state == "on"
 
     run_in_hass(scenario)
 
@@ -468,10 +520,11 @@ def test_boot_query_failing_keeps_the_boot_pool(run_in_hass):
         _, coordinator = await _setup(hass, server)
         server.errors["boot.get_state"] = "[EBUSY] busy"
 
-        await _poll(hass, coordinator, POLLS * 2)
-
         boot = "binary_sensor.truenas_system_boot_pool_healthy"
+        await _poll(hass, coordinator, POLLS)
         assert hass.states.get(boot).state != "unavailable"
+
+        await _poll(hass, coordinator, POLLS * 2)
         assert _registered(hass, boot) is not None
 
     run_in_hass(scenario)

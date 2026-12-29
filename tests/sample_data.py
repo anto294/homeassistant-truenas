@@ -365,7 +365,7 @@ def answers(version: str) -> dict[str, Any]:
         for disk in result["disk.query"]:
             disk["togglesmart"] = True
 
-        result["update.check_available"] = {"status": "UNAVAILABLE", "version": None}
+        result["update.check_available"] = {"status": "UNAVAILABLE"}
         result["virt.instance.query"] = [
             {
                 "id": "win11",

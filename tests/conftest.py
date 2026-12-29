@@ -155,14 +155,15 @@ def _matches(item: dict[str, Any], filters: list[Any]) -> bool:
 class FakeTrueNAS:
     """A TrueNAS that hands out a FakeWebSocket per connection.
 
-    Tests change `valid_keys` to revoke a key, `results` to answer a method
-    with something else than an empty list, `errors` to refuse a method, and
-    `unanswered` to leave a method without an answer.
+    Tests change `valid_keys` to revoke a key, `refusals` to refuse a good key that
+    many times, `results` to answer a method with something else than an empty list,
+    `errors` to refuse a method, and `unanswered` to leave a method without an answer.
     """
 
     def __init__(self) -> None:
         """Initialize a system that accepts the key "good"."""
         self.valid_keys = {"good"}
+        self.refusals = 0
         self.results: dict[str, Any] = {
             "system.global.id": "fake-system-id",
             "system.info": {
@@ -197,6 +198,9 @@ class FakeTrueNAS:
 
         if request["method"] == "auth.login_with_api_key":
             result = request["params"][0] in self.valid_keys
+            if result and self.refusals:
+                self.refusals -= 1
+                result = False
         else:
             result = self.results.get(request["method"], [])
             params = request["params"]

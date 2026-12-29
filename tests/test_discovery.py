@@ -112,7 +112,7 @@ def test_wrong_key_stays_in_the_form(run_in_hass):
         )
 
         assert result["type"] is FlowResultType.FORM
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
 
     run_in_hass(scenario)
 

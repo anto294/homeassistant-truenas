@@ -50,6 +50,9 @@ def system_device_info(coordinator: TrueNASCoordinator) -> DeviceInfo:
     registered from async_setup_entry, before the platforms, so its device
     id exists when child devices link to it, and by the System entities.
     Both use this function, so they always describe the same device.
+
+    TrueNAS gives null for a product or manufacturer that the hardware does not tell.
+    The device then has none, and not one called "None".
     """
     inst = coordinator.config_entry.options[CONF_NAME]
     system_info = coordinator.data["system_info"]
@@ -58,8 +61,8 @@ def system_device_info(coordinator: TrueNASCoordinator) -> DeviceInfo:
         connections={device_key},
         identifiers={device_key},
         name="System",
-        model=f"{system_info['system_product']}",
-        manufacturer=f"{system_info['system_manufacturer']}",
+        model=system_info["system_product"],
+        manufacturer=system_info["system_manufacturer"],
         sw_version=f"{system_info['version']}",
         configuration_url=f"https://{coordinator.config_entry.data[CONF_HOST]}",
     )
@@ -355,14 +358,16 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
 
     @property
     def available(self) -> bool:
-        """Return false while the item is gone from TrueNAS."""
-        if not super().available:
+        """Return false while the item is gone from TrueNAS, or its data is too old."""
+        path = self.entity_description.data_path
+        if not super().available or self.coordinator.is_outdated(
+            path, self._uid, self.entity_description.data_attribute
+        ):
             return False
 
         if not self._uid:
             return True
 
-        path = self.entity_description.data_path
         return self._uid in self.coordinator.data[
             path
         ] and not self.coordinator.is_missing(path, self._uid)
@@ -406,11 +411,12 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
         if self.entity_description.ha_group == "System":
             return system_device_info(self.coordinator)
 
+        system_info = self.coordinator.data["system_info"]
         info = DeviceInfo(
             connections={(DOMAIN, f"{self._inst}_{self.entity_description.ha_group}")},
             name=self.entity_description.ha_group,
-            model=f"{self.coordinator.data['system_info']['system_product']}",
-            manufacturer=f"{self.coordinator.data['system_info']['system_manufacturer']}",
+            model=system_info["system_product"],
+            manufacturer=system_info["system_manufacturer"],
         )
         # Registered in async_setup_entry before any platform is set up
         if self.coordinator.system_device_id:

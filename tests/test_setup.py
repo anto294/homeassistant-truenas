@@ -54,6 +54,128 @@ def test_reconfigure_reloads_the_entry_once(run_in_hass):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    ("entered", "host"),
+    [
+        ("nas", "nas"),
+        ("nas:8443", "nas:8443"),
+        (" nas ", "nas"),
+        ("https://nas", "nas"),
+        ("https://nas/", "nas"),
+        ("https://nas:8443/ui/dashboard", "nas:8443"),
+        ("http://192.168.1.10/ui/signin", "192.168.1.10"),
+        ("https://[fd00::10]:8443/", "[fd00::10]:8443"),
+        # Not from a browser, so it may be meant: a reverse proxy can have paths
+        ("proxy.lan/nas", "proxy.lan/nas"),
+    ],
+)
+def test_address_and_key_can_be_pasted(run_in_hass, entered, host):
+    """In every form, the entry gets what can be connected to."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass, host=entered, api_key=" good\n")
+        assert dict(entry.data) == {
+            "host": host,
+            "api_key": "good",
+            "verify_ssl": False,
+        }
+        assert server.urls[-1] == f"wss://{host}/api/current"
+
+        flow = await _reconfigure_flow(hass, entry)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {"host": entered, "api_key": "good ", "verify_ssl": True},
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reconfigure_successful"
+        assert dict(entry.data) == {
+            "host": host,
+            "api_key": "good",
+            "verify_ssl": True,
+        }
+
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_REAUTH,
+                "entry_id": entry.entry_id,
+            },
+            data=entry.data,
+        )
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"api_key": "\tgood"}
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reauth_successful"
+        assert entry.data["api_key"] == "good"
+
+    run_in_hass(scenario)
+
+
+def test_key_that_may_not_read_the_system_is_refused_by_the_form(run_in_hass):
+    """A user's role can allow the login but not system.info. Nothing would work."""
+
+    async def scenario(hass, server):
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+        fields = {
+            "host": "nas",
+            "api_key": "good",
+            "access_level": "read_only",
+            "verify_ssl": False,
+        }
+        server.errors["system.info"] = "Not authorized"
+
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], fields)
+
+        assert result["errors"] == {"api_key": "no_access"}
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert server.open_sockets == 0
+
+        # The user got the role meanwhile
+        server.errors.clear()
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], fields)
+
+        assert result["type"] == "create_entry"
+
+    run_in_hass(scenario)
+
+
+def test_key_that_lost_its_role_says_so_at_the_next_start(run_in_hass):
+    """It was a KeyError with a traceback, and "'update_available'" as the reason."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass)
+        await hass.config_entries.async_unload(entry.entry_id)
+        server.errors["system.info"] = "Not authorized"
+
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        assert entry.error_reason_translation_key == "no_access"
+        assert "READONLY_ADMIN" in entry.reason
+        assert server.open_sockets == 0
+
+    run_in_hass(scenario)
+
+
+def test_system_info_failing_later_keeps_what_was_read(run_in_hass):
+    """One refused query is not a reason to lose everything."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass)
+        server.errors["system.info"] = "try again"
+
+        await entry.runtime_data.async_refresh()
+
+        assert entry.runtime_data.last_update_success
+        assert hass.states.get("update.truenas_system").state == "off"
+
+    run_in_hass(scenario)
+
+
 def test_unload_closes_the_connection(run_in_hass):
     """Nothing stays connected to TrueNAS after an unload."""
 
@@ -222,7 +344,7 @@ def test_reconfigure_form_keeps_a_stored_false_after_an_error(run_in_hass):
             },
         )
 
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         assert result["data_schema"](FORM_KEYS)["verify_ssl"] is False
 
     run_in_hass(scenario)
@@ -268,7 +390,7 @@ def test_setup_form_keeps_false_after_an_error(run_in_hass):
             },
         )
 
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         data = result["data_schema"](FORM_KEYS)
         assert data["verify_ssl"] is False
 
@@ -370,7 +492,7 @@ def test_reconfigure_form_never_gets_the_stored_key(run_in_hass):
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], RECONFIGURE_FIELDS
         )
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         assert STORED_KEY not in str(_form(result))
 
     run_in_hass(scenario)
@@ -432,7 +554,7 @@ def test_reconfigure_keeps_an_entered_key_only_until_it_is_cleared(run_in_hass):
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], {**RECONFIGURE_FIELDS, "api_key": NEW_KEY}
         )
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         field = _form(result)["api_key"]
         _assert_masked(field)
         assert field["suggested"] == NEW_KEY

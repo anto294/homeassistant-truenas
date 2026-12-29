@@ -44,7 +44,7 @@ from .const import (
     DISCOVERED_ID_PREFIX,
     DOMAIN,
 )
-from .api import TrueNASAPI
+from .api import ERROR_NO_ACCESS, TrueNASAPI
 from .helper import is_system_id
 
 _LOGGER = getLogger(__name__)
@@ -59,6 +59,27 @@ def _access_level_selector() -> SelectSelector:
             translation_key=CONF_ACCESS_LEVEL,
         )
     )
+
+
+def _field_of(errorcode: str) -> str:
+    """Return the field of a form that an error of the connection test is about."""
+    return CONF_API_KEY if errorcode in ("invalid_key", ERROR_NO_ACCESS) else CONF_HOST
+
+
+def _as_entered(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Return what a form got, without what pasting adds to an address or a key.
+
+    The address of the web interface, such as https://truenas.lan/ui/dashboard, is what
+    people have at hand. As a host, it would be looked up under the name "https".
+    """
+    entered = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in user_input.items()
+    }
+    if "://" in (host := entered.get(CONF_HOST, "")):
+        entered[CONF_HOST] = host.split("://", 1)[1].split("/", 1)[0]
+
+    return entered
 
 
 def _host_without_port(host: str) -> str:
@@ -253,7 +274,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            truenas_config.update(user_input)
+            truenas_config.update(_as_entered(user_input))
 
             # Test connection
             errorcode = await self._async_connection_error(
@@ -262,7 +283,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
                 truenas_config[CONF_VERIFY_SSL],
             )
             if errorcode is not None:
-                errors[CONF_HOST] = errorcode
+                errors[_field_of(errorcode)] = errorcode
             elif self._system_id is not None:
                 await self.async_set_unique_id(self._system_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
@@ -302,7 +323,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             # Only this submission counts: a key that was typed before an error
             # and then cleared must not come back
-            self.truenas_config = dict(user_input)
+            self.truenas_config = _as_entered(user_input)
             if not self.truenas_config.get(CONF_API_KEY):
                 self.truenas_config.pop(CONF_API_KEY, None)
 
@@ -316,7 +337,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
                 truenas_config[CONF_VERIFY_SSL],
             )
             if errorcode is not None:
-                errors[CONF_HOST] = errorcode
+                errors[_field_of(errorcode)] = errorcode
             else:
                 await self._async_abort_if_other_system(reconfigure_entry)
 
@@ -351,6 +372,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
+            user_input = _as_entered(user_input)
             errorcode = await self._async_connection_error(
                 reauth_entry.data[CONF_HOST],
                 user_input[CONF_API_KEY],

@@ -105,12 +105,12 @@ def test_list_result_is_returned(connected_api):
 
 
 def _login(result=True):
-    """Build a responder that answers a login with `result`, and queries with []."""
+    """Build a responder that answers a login with `result`, and queries with {}."""
 
     def responder(request):
         if request["method"] == "auth.login_with_api_key":
             return {"id": request["id"], "result": result}
-        return {"id": request["id"], "result": []}
+        return {"id": request["id"], "result": {}}
 
     return responder
 
@@ -271,6 +271,38 @@ def test_call_tells_if_the_connection_broke_before_sending(connected_api):
 
     assert not err.value.request_sent
     assert not api.connected()
+
+
+def test_call_gets_another_try_if_the_connection_was_gone():
+    """TrueNAS or the network may have closed it since the last poll."""
+    gone, fresh = FakeWebSocket(_login()), FakeWebSocket(_login())
+    api, connect = _api_with(gone, fresh)
+
+    with connect:
+        assert api.connect()
+        gone.closed = True
+        assert api.call("system.shutdown", ["reason"]) == {}
+
+    assert [request["method"] for request in fresh.requests] == [
+        "auth.login_with_api_key",
+        "system.shutdown",
+    ]
+    assert "system.shutdown" not in [request["method"] for request in gone.requests]
+
+
+def test_call_is_not_repeated_once_it_was_sent():
+    """TrueNAS may have acted on it, although the answer never came."""
+    first, second = FakeWebSocket(_login()), FakeWebSocket(_login())
+    api, connect = _api_with(first, second)
+
+    with connect:
+        assert api.connect()
+        first.recv = lambda: (_ for _ in ()).throw(EOFError("closed"))
+        with pytest.raises(TrueNASConnectionError) as err:
+            api.call("system.shutdown", ["reason"])
+
+    assert err.value.request_sent
+    assert not second.requests
 
 
 def test_call_tells_if_the_connection_broke_after_sending(connected_api):

@@ -92,12 +92,12 @@ Check the [changelog](CHANGELOG.md) first, as it says what to look at before you
 
 ## Configuration
 
-1. In the TrueNAS web UI, create an API key for Home Assistant (user menu → **API Keys** → **Add**).
+1. In the TrueNAS web UI, create an API key for Home Assistant (user menu → **API Keys** → **Add**). Its user needs at least the `READONLY_ADMIN` role: see [Access level](#access-level).
 2. In Home Assistant, go to **Settings → Devices & services → Add integration → TrueNAS Link** and fill in:
 
    | Field | Description |
    |---|---|
-   | Host | Hostname or IP address |
+   | Host | Hostname or IP address, with the port if it is not 443. The address of the TrueNAS web interface, copied from the browser, works too |
    | API key | The key created in step 1 |
    | Access level | **Read-only** (default) or **Administrator** (see [Access level](#access-level)) |
    | Verify SSL | On by default. Turn off if TrueNAS uses a self-signed certificate |
@@ -176,14 +176,17 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 - Available updates are checked every 12 hours.
 - The connection logs in again about every 15 minutes, so a revoked API key is noticed.
 - New items, such as a new dataset or VM, get their entities on the next poll, without a reload.
-- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because Docker restarting looks the same, and neither do the datasets of a pool that is offline.
+- An item that TrueNAS does not list becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts towards that hour, because TrueNAS lists no apps while Docker is not running, and neither do the datasets of a pool that is offline or exported.
 - If TrueNAS cannot be reached, entities become unavailable, the log says so once, and they recover on their own.
+- If TrueNAS can be reached but refuses one query, such as the one for the pools, its entities keep their last values for about five minutes and then become unavailable, so that old values do not pass for current ones. The log says which query and why, once, and they recover on their own too.
 
 ## Actions
 
-All actions target an entity of this integration, given as `target`, and need the Administrator access level. On a read-only entity, or on an entity the action is not meant for, they give an error and send nothing to TrueNAS. If the entity's entry is not loaded, for example because TrueNAS is unreachable at startup, the action does nothing and Home Assistant logs that the entity is not available.
+All actions target an entity of this integration, given as `target`, and need the Administrator access level. On a read-only entity, or on an entity the action is not meant for, they give an error and send nothing to TrueNAS.
 
-An action also gives an error if TrueNAS refuses it, cannot be reached, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
+**On an unavailable entity, Home Assistant skips an action without an error**, and only logs a warning. That is the case while TrueNAS cannot be reached, or while its entry is not loaded. If it matters that the action runs, wait for the entity first, as the example for a UPS below does.
+
+An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
 
 `vm_start`'s `overcommit` is the only parameter. The other actions take none.
 
@@ -248,6 +251,9 @@ triggers:
     entity_id: sensor.ups_battery
     below: 20
 actions:
+  # Home Assistant skips an action on an entity that is unavailable
+  - wait_template: "{{ has_value('sensor.truenas_system_uptime') }}"
+    timeout: "00:05:00"
   - action: truenas_link.system_shutdown
     target:
       entity_id: sensor.truenas_system_uptime
@@ -288,10 +294,12 @@ The API methods used depend on the running release:
 | System update check | `update.check_available` | `update.status` | `update.status` |
 | System update install | `update.update` | `update.run` | `update.run` |
 | Virtual machines | `virt.instance.*` | `vm.*` | `vm.*` |
-| Containers | listed with VMs (`virt.instance.*`) | not available | `container.*` |
+| Containers | listed with VMs (`virt.instance.*`) | not shown | `container.*` |
 | Dataset snapshot | `zfs.snapshot.create` | `pool.snapshot.create` | `pool.snapshot.create` |
 | Scrub actions | `pool.scrub.scrub` | `pool.scrub.scrub` | `zpool.scrub.run` |
 | Service actions | `service.start`, `stop`, `restart`, `reload` | `service.control` | `service.control` |
+
+TrueNAS has some VMs and containers that the integration does not show yet. 25.04.2 brought back `vm.*`, next to `virt.instance.*`, and its VMs are only shown from 25.10 on. 25.10 still has containers in `virt.instance.*`, which are only shown on 25.04.
 
 API references: [all versions](https://api.truenas.com/), [25.10](https://api.truenas.com/v25.10/), [27.0](https://api.truenas.com/v27.0/).
 
@@ -307,10 +315,11 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **A discovered system can stay on offer** if you added it by hand under a name, such as `truenas.lan`, because that cannot be matched with the address it announces. Choose **Ignore**.
 - **The entry's name cannot change**, because entity IDs are built from it.
 - **Last scrub** only knows a pool's latest scan, because that is all TrueNAS reports. After a resilver, and a restart of Home Assistant, it stays unknown until the next scrub finishes.
-- **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs.
+- **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs, and on 25.04 for a disk that sleeps, because reading it would wake it up.
 - **Names that differ only in punctuation or case**, such as the datasets `tank/a-b` and `tank/a/b`, get one entity between them, because entity IDs cannot tell them apart. Home Assistant logs that it ignores the others.
+- **Some VMs and containers are not shown yet:** the VMs of `vm.*` on 25.04.2 and later 25.04 releases, and the containers of 25.10. See [Supported TrueNAS versions](#supported-truenas-versions).
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
-- **Deleting the last item of a section**, such as the only VM, does not remove its entity automatically, because an empty list can also be Docker restarting. Delete its device by hand.
+- **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.
 - **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.
 
 ## Troubleshooting
@@ -319,9 +328,11 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 
 **API key rejected:** the key was revoked, expired or typed wrong. Home Assistant shows **Reconfigure** on the entry: create a new key in TrueNAS and paste it there.
 
+**TrueNAS accepts the API key, but does not let it read the system:** the user of the key has no role that allows it. Give that user the `READONLY_ADMIN` role, or create the key for a user who has it. See [Access level](#access-level).
+
 **Connection refused, no route or unknown hostname:** check the host, and add the port if it is not 443, such as `192.168.1.10:8443`. TrueNAS must serve its API over HTTPS.
 
-**Entities are unavailable:** TrueNAS cannot be reached, or that one item is gone from TrueNAS. A single one coming back on its own means it was temporary.
+**Entities are unavailable:** TrueNAS cannot be reached, or that one item is gone from TrueNAS. A single one coming back on its own means it was temporary. If it is all of one kind, such as all apps, TrueNAS refuses the query for them, and the log says why.
 
 **An action gives an error:** Read-only entries refuse actions, and each action only works on its own type of entity. See [Actions](#actions).
 
@@ -386,7 +397,7 @@ If you prefer, you can instead keep the upstream integration and run both side b
 - Reads the TrueNAS version on every update and calls the API methods of that release, so it keeps working after an in-place TrueNAS upgrade without reconfiguration.
 - Supports TrueNAS 25.10 (`vm.*`, `update.status`, `update.run`, `pool.snapshot.create`) and 27.0 (`container.*`).
 - Adds container entities and the `container_start` / `container_stop` actions on TrueNAS 27.0.
-- Keeps the last known VM, container and memory values when a single query fails or returns no samples, instead of making entities unavailable.
+- Keeps the last known values for about five minutes when a single query fails, instead of making its entities unavailable at once.
 - Adds entities for new datasets, VMs, apps and other items without a reload. An item that TrueNAS stops listing becomes unavailable, and its entities are removed after about an hour (60 successful updates). A failed query or an empty list never counts: Docker restarting or a pool that is not imported yet removes nothing. To remove what an empty list leaves behind, delete the device from its page in Home Assistant.
 - Handles `null` values that newer TrueNAS releases return for reporting data and app versions.
 

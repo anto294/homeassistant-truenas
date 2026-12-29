@@ -45,6 +45,7 @@
             "tls_unrecognized_name": "Ошибка TLS: сервер не распознаёт это имя хоста. Обратный прокси?",
             "websocket_not_supported": "WebSocket не поддерживается. Обратный прокси?",
             "invalid_key": "Не удалось войти, неверный ключ API.",
+            "no_access": "TrueNAS принимает ключ API, но не разрешает ему читать данные системы. Пользователю ключа нужна как минимум роль READONLY_ADMIN.",
             "host_unreachable": "Ошибка подключения: TrueNAS недоступен. Проверьте хост и сеть.",
             "unknown_hostname": "Неизвестное имя хоста, проверьте DNS.",
             "connection_refused": "Не удалось подключиться, в подключении отказано.",
@@ -109,6 +110,9 @@
         },
         "api_key_rejected": {
             "message": "TrueNAS {host} отклонил ключ API."
+        },
+        "no_access": {
+            "message": "TrueNAS {host} принимает ключ API, но не разрешает ему читать данные системы. Пользователю ключа нужна как минимум роль READONLY_ADMIN."
         },
         "update_failed": {
             "message": "Не удалось получить данные от TrueNAS {host}: ошибка подключения."

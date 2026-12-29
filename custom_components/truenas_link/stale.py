@@ -32,6 +32,16 @@ def _unique_id(coordinator: TrueNASCoordinator, key: str, reference: object) -> 
     return f"{coordinator.instance.lower()}-{key}-{slugify(str(reference).lower())}"
 
 
+def _expected_unique_ids(coordinator: TrueNASCoordinator, description: Any) -> set[str]:
+    """Return the unique ids of a description's entities whose item is still there."""
+    section = description.data_path
+    return {
+        _unique_id(coordinator, description.key, item.get(description.data_reference))
+        for uid, item in coordinator.ds[section].items()
+        if not coordinator.is_removable(section, uid)
+    }
+
+
 def _description_of(coordinator: TrueNASCoordinator, entity: er.RegistryEntry) -> Any:
     """Return the per-item description a registry entry belongs to, if any."""
     prefix = coordinator.instance.lower()
@@ -84,19 +94,20 @@ def async_remove_stale_entities(
     registry = er.async_get(hass)
     counts = coordinator.stale_entity_polls
     seen = set()
+    # Worked out once per description: doing it for each entity took seconds on a
+    # system with hundreds of datasets, and nothing else runs meanwhile
+    expected: dict[tuple[str, str], set[str]] = {}
     for entity in er.async_entries_for_config_entry(registry, config_entry.entry_id):
         description = _description_of(coordinator, entity)
         if description is None or description.data_path not in coordinator.answered:
             continue
 
         section = description.data_path
-        reference = description.data_reference
-        expected = {
-            _unique_id(coordinator, description.key, item.get(reference))
-            for uid, item in coordinator.ds[section].items()
-            if not coordinator.is_removable(section, uid)
-        }
-        if entity.unique_id in expected:
+        kind = (entity.domain, description.key)
+        if kind not in expected:
+            expected[kind] = _expected_unique_ids(coordinator, description)
+
+        if entity.unique_id in expected[kind]:
             continue
 
         # An item still in the data but missing, or only in the registry

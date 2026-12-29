@@ -7,6 +7,8 @@ from homeassistant.const import STATE_UNKNOWN
 from homeassistant.helpers import entity_registry as er
 import pytest
 
+from custom_components.truenas_link.coordinator import OUTDATED_AFTER_POLLS
+
 from .conftest import async_add_entry
 from .sample_data import answers
 
@@ -138,25 +140,92 @@ def test_failed_graphs_keep_the_last_values(run_in_hass):
     run_in_hass(scenario)
 
 
-def test_refused_graphs_get_another_try_after_a_reconnection(run_in_hass):
-    """TrueNAS may refuse them while it boots, and that must not last."""
+def _refuse_graph(server, name):
+    """Refuse every request with this graph in it, as TrueNAS does."""
+    respond = server._respond
+
+    def refusing(request):
+        if request["method"] == GRAPHS:
+            asked = [graph["name"] for graph in request["params"][0]]
+            if name in asked:
+                return {"id": request["id"], "error": {"message": f"no {name}"}}
+
+            answer = respond(request)
+            answer["result"] = [
+                graph for graph in answer["result"] if graph["name"] in asked
+            ]
+            return answer
+
+        return respond(request)
+
+    server._respond = refusing
+    return respond
+
+
+def test_refused_graph_is_unknown_until_the_next_connection(run_in_hass):
+    """It is not asked for again, and its last value would pass for a reading."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await _add_entry(hass)
+        everything = _refuse_graph(server, "cputemp")
+        # The connection has the other way to answer
+        await entry.runtime_data.api.disconnect()
+        await _refresh(hass, entry)
+
+        assert _state(hass, CPU_TEMPERATURE) == STATE_UNKNOWN
+        assert _state(hass, CPU_USAGE) == "2.5"
+
+        server._respond = everything
+        await entry.runtime_data.api.disconnect()
+        await _refresh(hass, entry)
+
+        assert _state(hass, CPU_TEMPERATURE) == "2.5"
+
+    run_in_hass(scenario)
+
+
+def test_all_graphs_refused_get_another_try_at_the_next_poll(run_in_hass):
+    """Then it is not about one of them. TrueNAS may be busy, or still booting."""
 
     async def scenario(hass, server):
         server.results = answers("27.0")
         entry = await _add_entry(hass)
         server.errors[GRAPHS] = "not ready"
         await _refresh(hass, entry)
-        del server.errors[GRAPHS]
-        _with_mean(server, 7)
-
-        # Same connection: a graph that TrueNAS refuses is not asked for again
-        await _refresh(hass, entry)
         assert _state(hass, CPU_USAGE) == "2.5"
 
-        await entry.runtime_data.api.disconnect()
+        del server.errors[GRAPHS]
+        _with_mean(server, 7)
         await _refresh(hass, entry)
 
+        # On the same connection, which can last for weeks
         assert _state(hass, CPU_USAGE) == "7"
+
+    run_in_hass(scenario)
+
+
+def test_graphs_left_out_of_the_answer_are_unknown(run_in_hass):
+    """TrueNAS answers an empty list, not an error, while netdata is not running."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await _add_entry(hass)
+        memory = _state(hass, MEMORY)
+        for _ in range(OUTDATED_AFTER_POLLS):
+            await _refresh(hass, entry)
+
+        server.results[GRAPHS] = []
+        await _refresh(hass, entry)
+
+        for entity_id in (CPU_TEMPERATURE, CPU_USAGE, LOAD, ARC, RX):
+            assert _state(hass, entity_id) == STATE_UNKNOWN, entity_id
+        # Memory keeps its value for a while, and not for ever
+        assert _state(hass, MEMORY) == memory
+
+        for _ in range(OUTDATED_AFTER_POLLS):
+            await _refresh(hass, entry)
+        assert _state(hass, MEMORY) == STATE_UNKNOWN
 
     run_in_hass(scenario)
 
@@ -214,6 +283,28 @@ def test_disk_temperatures(run_in_hass):
         server.errors["disk.temperatures"] = "[EBUSY] busy"
         await _refresh(hass, entry)
         assert _state(hass, DISK) == "35"
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("version", "params"),
+    [("25.04", [[], {"powermode": "STANDBY"}]), ("25.10", []), ("27.0", [])],
+)
+def test_disk_that_sleeps_is_not_woken_up(run_in_hass, version, params):
+    """25.04 would, every few minutes, and later releases do not have the option."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        await _add_entry(hass)
+
+        sent = [
+            request["params"]
+            for socket in server.sockets
+            for request in socket.requests
+            if request["method"] == "disk.temperatures"
+        ]
+        assert sent and all(request == params for request in sent)
 
     run_in_hass(scenario)
 

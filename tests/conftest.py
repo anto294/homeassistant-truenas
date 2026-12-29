@@ -89,6 +89,11 @@ class FakeWebSocket:
                 response if isinstance(response, str) else json.dumps(response)
             )
 
+    def get_extra_info(self, name: str) -> object | None:
+        """Return the socket, or None once the connection is over, as aiohttp does."""
+        assert name == "socket"
+        return None if self.closed else self
+
     async def recv(self) -> str:
         """Return the response queued by the last send()."""
         if not self._pending:
@@ -237,31 +242,38 @@ class FakeTrueNAS:
         return sum(not socket.closed for socket in self.sockets)
 
 
-async def _async_start_hass() -> HomeAssistant:
-    """Return a real Home Assistant core that can load this integration."""
-    hass = HomeAssistant(tempfile.mkdtemp())
-    hass.config.skip_pip = True
-    frame.async_setup(hass)
-    loader.async_setup(hass)
-    translation.async_setup(hass)
-    hass.config_entries = config_entries.ConfigEntries(hass, {})
-    await hass.config_entries.async_initialize()
-    device_registry.async_setup(hass)
-    for registry in (
-        area_registry,
-        floor_registry,
-        label_registry,
-        category_registry,
-        device_registry,
-        entity_registry,
-        issue_registry,
-    ):
-        await registry.async_load(hass)
+@asynccontextmanager
+async def _running_hass() -> AsyncIterator[HomeAssistant]:
+    """Give a real Home Assistant core that can load this integration, then stop it."""
+    with tempfile.TemporaryDirectory() as config_dir:
+        hass = HomeAssistant(config_dir)
+        hass.config.skip_pip = True
+        frame.async_setup(hass)
+        loader.async_setup(hass)
+        translation.async_setup(hass)
+        hass.config_entries = config_entries.ConfigEntries(hass, {})
+        await hass.config_entries.async_initialize()
+        device_registry.async_setup(hass)
+        for registry in (
+            area_registry,
+            floor_registry,
+            label_registry,
+            category_registry,
+            device_registry,
+            entity_registry,
+            issue_registry,
+        ):
+            await registry.async_load(hass)
 
-    hass.data[loader.DATA_CUSTOM_COMPONENTS] = {
-        DOMAIN: loader.Integration.resolve_from_root(hass, custom_components, DOMAIN)
-    }
-    return hass
+        hass.data[loader.DATA_CUSTOM_COMPONENTS] = {
+            DOMAIN: loader.Integration.resolve_from_root(
+                hass, custom_components, DOMAIN
+            )
+        }
+        try:
+            yield hass
+        finally:
+            await hass.async_stop(force=True)
 
 
 # ---------------------------
@@ -271,12 +283,9 @@ def real_connection_test(host: str, verify_ssl: bool = False) -> tuple[bool, str
     """Return a connection test over the real session of Home Assistant."""
 
     async def main() -> tuple[bool, str]:
-        hass = await _async_start_hass()
-        try:
+        async with _running_hass() as hass:
             session = async_get_clientsession(hass, verify_ssl)
             return await TrueNASAPI(session, host, "api-key").connection_test()
-        finally:
-            await hass.async_stop(force=True)
 
     return asyncio.run(main())
 
@@ -312,16 +321,13 @@ def run_in_hass() -> Callable[..., None]:
         logger = logging.getLogger(TrueNASCoordinator.__module__)
 
         async def main() -> None:
-            hass = await _async_start_hass()
             server = FakeTrueNAS()
-            try:
+            async with _running_hass() as hass:
                 with (
                     patch("aiohttp.ClientSession.ws_connect", server.connect),
                     patch("aiohttp.ClientSession.get", server.get),
                 ):
                     await scenario(hass, server)
-            finally:
-                await hass.async_stop(force=True)
 
         logger.addHandler(failed)
         try:

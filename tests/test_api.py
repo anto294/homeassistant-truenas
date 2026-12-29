@@ -265,6 +265,7 @@ def test_call_tells_if_the_connection_broke_before_sending(connected_api):
     """A failed send means TrueNAS has not received the request."""
     api, ws = connected_api(_reply(result=None))
     ws.closed = True
+    ws.get_extra_info = lambda name: name
 
     with pytest.raises(TrueNASConnectionError) as err:
         api.call("system.reboot", ["reason"])
@@ -273,14 +274,21 @@ def test_call_tells_if_the_connection_broke_before_sending(connected_api):
     assert not api.connected()
 
 
-def test_call_gets_another_try_if_the_connection_was_gone():
-    """TrueNAS or the network may have closed it since the last poll."""
+@pytest.mark.parametrize("noticed", [True, False])
+def test_call_gets_another_try_if_the_connection_was_gone(noticed):
+    """TrueNAS or the network may have closed it since the last poll.
+
+    That can also show only once the call is sent.
+    """
     gone, fresh = FakeWebSocket(_login()), FakeWebSocket(_login())
     api, connect = _api_with(gone, fresh)
 
     with connect:
         assert api.connect()
         gone.closed = True
+        if not noticed:
+            gone.get_extra_info = lambda name: name
+        assert api.connected() is not noticed
         assert api.call("system.shutdown", ["reason"]) == {}
 
     assert [request["method"] for request in fresh.requests] == [

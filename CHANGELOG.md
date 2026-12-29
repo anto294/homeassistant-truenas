@@ -7,6 +7,47 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0b4] - 2026-12-29
+
+This beta also contains everything in the three before it, and replaces them. Every action
+has now run on a real TrueNAS 27.0.1, in a virtual machine, and so have an app update and a
+system update. What is fixed here was found that way. TrueNAS 25.04 and 25.10 have not been
+tried on a real system.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- If an automation runs one of the scrub actions, it now stops at that step when TrueNAS
+  cannot do it. With `continue_on_error: true` on the step it goes on, as it did before.
+- If a template or an automation reads one of the attributes under **Removed** in 2.3.0b1
+  or 2.3.0b2, change it first. Where they are gone, they always said the same.
+- Since 2.3.0b3 entities are unavailable more often than in 2.2, as they no longer keep an
+  old state. An automation that waits for a change from `on` to `off` misses one that
+  happens meanwhile. One that only says `to`, as the examples in the README do, does not.
+
+### Fixed
+
+- The scrub actions reported success even if TrueNAS could not do it, for example because
+  the scrub had been paused on TrueNAS itself. They now wait until TrueNAS has done it, and
+  fail with its reason. The pool scan sensor also showed the old state for up to a minute
+  after a pause or a stop, so that resuming the scrub right away was refused.
+- The scrub actions check what the pool is doing now, as the other actions do. They went by
+  the last poll, so a scrub that had started on TrueNAS itself less than a minute before
+  could not be paused.
+- After every start of TrueNAS, the memory usage showed up to 100% for a minute, which can
+  set off an automation for a system that runs out of memory. For the seconds while it was
+  off, TrueNAS reports 0 as the available memory. These no longer count, nor do they for
+  the ARC size.
+- The diagnostics no longer contain the address of TrueNAS, which was left in the web page
+  of each app.
+- When TrueNAS closed the connection between two polls, all entities were unavailable for a
+  minute, although it was there. It does so when its web interface starts again, to apply a
+  setting or a new certificate. The next poll now connects again.
+- While TrueNAS updated an app, its update entity could say that the app was up to date.
+  TrueNAS stops the app before it downloads the new image, and a stopped app has no update.
+  It now stays on until the update is over.
+
 ## [2.3.0b3] - 2026-12-29
 
 This beta also contains everything in 2.3.0b1 and 2.3.0b2, and replaces them. None of its
@@ -926,7 +967,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b4...HEAD
+[2.3.0b4]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...v2.3.0b4
 [2.3.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...v2.3.0b3
 [2.3.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...v2.3.0b2
 [2.3.0b1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...v2.3.0b1

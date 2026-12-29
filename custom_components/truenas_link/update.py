@@ -143,8 +143,9 @@ class TrueNASAppUpdate(TrueNASUpdateEntity):
     @property
     def latest_version(self) -> str:
         """Latest version available for install."""
-        if not self._data.get("running", True):
-            # A stopped app cannot be upgraded, do not report a pending update
+        if not self._data.get("running", True) and not self.in_progress:
+            # A stopped app cannot be upgraded, do not report a pending update. But
+            # TrueNAS also stops an app to upgrade it, and that one is not up to date.
             return str(self._data["version"])
 
         # app.query returns latest_version null when no upgrade is available

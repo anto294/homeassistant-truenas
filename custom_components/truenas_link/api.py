@@ -369,8 +369,17 @@ class TrueNASAPI(object):
     #   connected
     # ---------------------------
     def connected(self) -> bool:
-        """Return connected boolean."""
-        return self._connected
+        """Return whether there is a connection that is logged in and still open.
+
+        TrueNAS can close it between two polls, as it does when its web server starts
+        again. aiohttp only marks a connection as closed once something reads from it,
+        but its socket is gone at once.
+        """
+        return (
+            self._connected
+            and self._ws is not None
+            and self._ws.get_extra_info("socket") is not None
+        )
 
     # ---------------------------
     #   closed

@@ -186,7 +186,7 @@ All actions target an entity of this integration, given as `target`, and need th
 
 **On an unavailable entity, Home Assistant skips an action without an error**, and only logs a warning. That is the case while TrueNAS cannot be reached, or while its entry is not loaded. If it matters that the action runs, wait for the entity first, as the example for a UPS below does.
 
-An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
+An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except two kinds: the service actions wait until the service is done, and the scrub actions until the scrub has started, paused or stopped.
 
 `vm_start`'s `overcommit` is the only parameter. The other actions take none.
 
@@ -303,9 +303,9 @@ TrueNAS has some VMs and containers that the integration does not show yet. 25.0
 
 API references: [all versions](https://api.truenas.com/), [25.10](https://api.truenas.com/v25.10/), [27.0](https://api.truenas.com/v27.0/).
 
-The 2.2 releases have been tried on a real system only with TrueNAS 27.0, on 27.0.0 and 27.0.1. What the betas of 2.3.0 change has not been tried on a real system yet. 25.04 and 25.10 stay supported through the automated tests, but the current connection client has not been tried on real systems with those versions.
+The 2.2 releases have been tried on a NAS with TrueNAS 27.0.0 and 27.0.1. For 2.3.0, every action, the cron job switch, an app update and a system update have been run on a TrueNAS 27.0.1 in a virtual machine, and their effect was checked on TrueNAS itself. 25.04 and 25.10 stay supported through the automated tests, but the current connection client has not been tried on real systems with those versions.
 
-A release newer than 27.0 is used through its 27.0 API, which TrueNAS keeps offering next to its own, so an upgrade should not break the integration. No such release is out yet, so this has not been tried on one. New features of that release need a new version of the integration.
+A release newer than 27.0 is used through its 27.0 API, which TrueNAS keeps offering next to its own, so an upgrade should not break the integration. No such release is out yet. On a nightly build of TrueNAS 28, from 28 December 2026, all that was tried worked except the cloud sync tasks, which that build could not list through the older API. New features of that release need a new version of the integration.
 
 TrueNAS nightly and development builds can change the API at any time; some features may stop working on them.
 

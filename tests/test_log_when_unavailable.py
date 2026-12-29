@@ -7,6 +7,7 @@ import logging
 from unittest.mock import patch
 
 from homeassistant import config_entries
+from homeassistant.helpers.event import async_track_state_change_event
 import pytest
 
 from custom_components.truenas_link import coordinator as coordinator_module
@@ -92,6 +93,33 @@ def test_query_without_an_answer_is_logged_once_and_when_it_works(run_in_hass, c
             await _polls(hass, coordinator, 2)
 
         assert _messages(caplog) == [COORDINATOR_BACK]
+
+    run_in_hass(scenario)
+
+
+def test_connection_closed_between_two_polls_goes_unnoticed(run_in_hass, caplog):
+    """TrueNAS answers on a new one, so nothing was unavailable, and nothing is logged."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await async_add_entry(hass)
+        coordinator = entry.runtime_data
+        states = []
+        entity_id = "binary_sensor.truenas_system_tank_healthy"
+        async_track_state_change_event(
+            hass, entity_id, lambda event: states.append(event.data["new_state"].state)
+        )
+
+        with caplog.at_level(logging.INFO, logger=LOGGERS):
+            caplog.clear()
+            connections = len(server.sockets)
+            server.sockets[-1].closed = True
+            await _polls(hass, coordinator, 2)
+
+        assert coordinator.last_update_success
+        assert len(server.sockets) == connections + 1
+        assert states == []
+        assert _messages(caplog) == []
 
     run_in_hass(scenario)
 

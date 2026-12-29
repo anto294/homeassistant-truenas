@@ -38,6 +38,7 @@ def _with_mean(server, value):
     server.results[GRAPHS] = [
         {
             **graph,
+            "data": [[second, *[value] * len(rest)] for second, *rest in graph["data"]],
             "aggregations": {
                 "mean": {entry: value for entry in graph["legend"] if entry != "time"},
             },
@@ -108,6 +109,7 @@ def test_a_mean_of_null_is_unknown_and_a_real_zero_stays_zero(run_in_hass):
     async def scenario(hass, server):
         server.results = answers("25.10")
         entry = await _add_entry(hass)
+        memory = _state(hass, MEMORY)
 
         _with_mean(server, None)
         await _refresh(hass, entry)
@@ -116,10 +118,11 @@ def test_a_mean_of_null_is_unknown_and_a_real_zero_stays_zero(run_in_hass):
 
         _with_mean(server, 0.0)
         await _refresh(hass, entry)
-        for entity_id in (CPU_TEMPERATURE, CPU_USAGE, LOAD, ARC, RX):
+        for entity_id in (CPU_TEMPERATURE, CPU_USAGE, LOAD, RX):
             assert float(_state(hass, entity_id)) == 0.0, entity_id
-        # Nothing available means all of it is in use
-        assert _state(hass, MEMORY) == "100"
+        # These two are never 0, so it means that there was no sample
+        assert _state(hass, ARC) == STATE_UNKNOWN
+        assert _state(hass, MEMORY) == memory
 
     run_in_hass(scenario)
 

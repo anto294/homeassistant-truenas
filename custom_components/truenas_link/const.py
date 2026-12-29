@@ -67,6 +67,9 @@ TO_REDACT = {
     "link_address",
     "hardware_link_address",
     "permanent_link_address",
+    # The address of an app's web page, which TrueNAS makes from its own address
+    "portal",
+    "portals",
     # The world wide name of a disk, which is as unique as its serial number
     "lunid",
     # Holds the customer of a TrueNAS Enterprise license

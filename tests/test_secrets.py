@@ -281,6 +281,9 @@ def test_diagnostics_hide_what_identifies_the_system(run_in_hass):
                 "state": {"link_address": "aa:bb:cc:dd:ee:ff"},
             }
         ]
+        # TrueNAS puts the address that the connection came in on in its apps' portals
+        portal = "http://10.77.0.2:30092/"
+        server.results["app.query"] = [{**APP, "portals": {"Web UI": portal}}]
         entry = await async_add_entry(hass, host="my-host", api_key="good")
 
         result = await async_get_config_entry_diagnostics(hass, entry)
@@ -288,6 +291,11 @@ def test_diagnostics_hide_what_identifies_the_system(run_in_hass):
 
         for secret in ("my-nas", "my-serial", "aa:bb:cc:dd:ee:ff", "my-host", "good"):
             assert secret not in text
+        assert "10.77.0.2" not in text
+        # The entity still has the address to open
+        app = hass.states.get("binary_sensor.truenas_apps_scrutiny")
+        assert app is not None
+        assert app.attributes["Portal"] == portal
         assert result["entry"]["options"]["name"] == "TrueNAS"
         assert result["data"]["system_info"]["version"] == "25.10.1"
         assert result["data"]["interface"]["eth0"]["name"] == "eth0"

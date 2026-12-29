@@ -20,7 +20,7 @@ from .const import (
     SCAN_PAUSED,
     SCAN_SCRUBBING,
 )
-from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
+from .coordinator import TrueNASConfigEntry, TrueNASCoordinator, scan_status
 from .entity import (
     TrueNASEntity,
     async_add_entities,
@@ -109,6 +109,25 @@ class TrueNASUptimeSensor(TrueNASSensor):
 class TrueNASPoolScanSensor(TrueNASSensor):
     """Define a TrueNAS pool scan sensor, the target of the scrub actions."""
 
+    async def _get_state(self) -> str:
+        """Return what the pool's scan is doing now. The last poll may not know."""
+        pools = await self._async_call(
+            "pool.query",
+            [[["name", "=", self._data["name"]]], {"select": ["scan"]}],
+        )
+        if not isinstance(pools, list) or not pools:
+            raise invalid_response_error(self._data["name"])
+
+        # Null if the pool never had a scan
+        scan = pools[0].get("scan") or {}
+        return scan_status(
+            {
+                "scrub_state": scan.get("state"),
+                "scan_function": scan.get("function"),
+                "scan_pause": scan.get("pause"),
+            }
+        )
+
     async def _scrub(
         self, allowed: tuple[str, ...], action: str, legacy_action: str
     ) -> None:
@@ -125,10 +144,9 @@ class TrueNASPoolScanSensor(TrueNASSensor):
                 translation_placeholders={"name": name},
             )
 
-        if self._data["scan_status"] not in allowed:
-            raise invalid_state_error(
-                name, self._data["scan_status"], f"{action.lower()} scrub"
-            )
+        state = await self._get_state()
+        if state not in allowed:
+            raise invalid_state_error(name, state, f"{action.lower()} scrub")
 
         if self.coordinator.version_at_least(27, 0):
             # Without a threshold of 0, START does nothing and reports no
@@ -139,7 +157,9 @@ class TrueNASPoolScanSensor(TrueNASSensor):
             method = "pool.scrub.scrub"
             params = [name, legacy_action]
 
-        await self._async_call(method, params)
+        # The job that starts a scrub lasts as long as the scrub. TrueNAS ends it without
+        # an error if it did not start any, such as with ten others running on 27.0.
+        await self._async_call_job(method, params, until_started=action == "START")
         await self.coordinator.async_refresh()
 
     async def start(self) -> None:

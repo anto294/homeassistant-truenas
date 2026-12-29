@@ -13,6 +13,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   the scrub had been paused on TrueNAS itself. They now wait until TrueNAS has done it, and
   fail with its reason. The pool scan sensor also showed the old state for up to a minute
   after a pause or a stop, so that resuming the scrub right away was refused.
+- The scrub actions check what the pool is doing now, as the other actions do. They went by
+  the last poll, so a scrub that had started on TrueNAS itself less than a minute before
+  could not be paused.
 
 ## [2.3.0b3] - 2026-12-29
 

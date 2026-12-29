@@ -261,6 +261,21 @@ def _common(version: str) -> dict[str, Any]:
                 "transport": "SSH",
                 "auto": True,
                 "retention_policy": "SOURCE",
+                "state": {
+                    "state": "RUNNING",
+                    "datetime": {"$date": MS},
+                    "progress": {
+                        "dataset": "tank/Media Files",
+                        "snapshot": "auto-2026-01-01_00-00",
+                        "snapshots_sent": 0,
+                        "snapshots_total": 1,
+                        "bytes_sent": 400000,
+                        "bytes_total": 1000000,
+                        "current": 400000,
+                        "total": 1000000,
+                    },
+                    "last_snapshot": None,
+                },
                 "job": _job("RUNNING", 40),
             }
         ],

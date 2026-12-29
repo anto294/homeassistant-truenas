@@ -303,7 +303,7 @@ TrueNAS has some VMs and containers that the integration does not show yet. 25.0
 
 API references: [all versions](https://api.truenas.com/), [25.10](https://api.truenas.com/v25.10/), [27.0](https://api.truenas.com/v27.0/).
 
-The 2.2 releases have been tried on a NAS with TrueNAS 27.0.0 and 27.0.1. For 2.3.0, every action, the cron job switch, an app update and a system update have been run on a TrueNAS 27.0.1 in a virtual machine, and their effect was checked on TrueNAS itself. 25.04 and 25.10 stay supported through the automated tests, but the current connection client has not been tried on real systems with those versions.
+The 2.2 releases have been tried on a NAS with TrueNAS 27.0.0 and 27.0.1. For 2.3.0, every action, the cron job switch, an app update and a system update have been run on TrueNAS 25.10.10 and 27.0.1 in a virtual machine, and their effect was checked on TrueNAS itself. The container actions ran on 27.0.1 only, as 25.10 has no entities for them. One of the system updates took 25.10.10 to 27.0.1, and every entity was still there afterwards. 25.04 stays supported through the automated tests, but the current connection client has not been tried on a real system with that version.
 
 A release newer than 27.0 is used through its 27.0 API, which TrueNAS keeps offering next to its own, so an upgrade should not break the integration. No such release is out yet. On a nightly build of TrueNAS 28, from 28 December 2026, all that was tried worked except the cloud sync tasks, which that build could not list through the older API. New features of that release need a new version of the integration.
 
@@ -320,7 +320,6 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **Some VMs and containers are not shown yet:** the VMs of `vm.*` on 25.04.2 and later 25.04 releases, and the containers of 25.10. See [Supported TrueNAS versions](#supported-truenas-versions).
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
 - **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.
-- **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.
 
 ## Troubleshooting
 

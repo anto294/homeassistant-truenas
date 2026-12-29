@@ -216,3 +216,28 @@ def test_devices_in_the_registry_stay_the_same(run_in_hass):
         assert disks.via_device_id == system.id
 
     run_in_hass(scenario)
+
+
+def test_upgrade_of_truenas_shows_on_its_device(run_in_hass):
+    """Without a reload, as the entry only gets a new connection."""
+    from homeassistant.helpers import device_registry as dr
+
+    from .conftest import async_add_entry
+    from .sample_data import answers
+
+    async def scenario(hass, server):
+        server.results = answers("25.10")
+        entry = await async_add_entry(hass)
+        coordinator = entry.runtime_data
+        before = dr.async_get(hass).async_get(coordinator.system_device_id)
+        assert before.sw_version == "25.10.1"
+
+        server.results["system.info"]["version"] = "27.0.1"
+        await coordinator.async_refresh()
+
+        after = dr.async_get(hass).async_get(coordinator.system_device_id)
+        assert after.sw_version == "27.0.1"
+        assert after.name == before.name and after.model == before.model
+        assert entry.runtime_data is coordinator
+
+    run_in_hass(scenario)

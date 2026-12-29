@@ -23,6 +23,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   ("Update installation already in progress"). App updates now also show their progress.
 - System statistics that TrueNAS refused once, such as right after it started, stayed at
   their last value until a restart. They are asked for again when TrueNAS comes back.
+- Reloading or removing an entry while one of its actions was running could leave a
+  connection to TrueNAS open until Home Assistant stopped.
 
 ## [2.2.2] - 2026-12-18
 

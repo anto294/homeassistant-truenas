@@ -558,6 +558,55 @@ def test_setup_failure_unload_and_reload_leave_nothing_behind(run_in_hass):
         run_in_hass(scenario)
 
 
+def test_unload_during_a_reconnection_leaves_nothing_open(run_in_hass):
+    """An action refreshes the data, and Home Assistant does not cancel that."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass)
+        coordinator = entry.runtime_data
+        opening, may_open = asyncio.Event(), asyncio.Event()
+
+        async def slow_connect(*args, **kwargs):
+            opening.set()
+            await may_open.wait()
+            return await server.connect(*args, **kwargs)
+
+        await coordinator.api.disconnect()
+        with patch("aiohttp.ClientSession.ws_connect", slow_connect):
+            refresh = hass.async_create_task(coordinator.async_refresh())
+            await opening.wait()
+            assert await hass.config_entries.async_unload(entry.entry_id)
+            may_open.set()
+            await refresh
+
+        assert server.open_sockets == 0
+
+    run_in_hass(scenario)
+
+
+def test_action_does_not_connect_after_the_unload(run_in_hass):
+    """An action makes more than one call, and the unload can come in between."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await async_add_entry(hass)
+        api = entry.runtime_data.api
+        await api.call("vm.get_instance", [6])
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        with pytest.raises(TrueNASConnectionError, match="cannot_connect") as error:
+            await api.call("vm.start", [6, {"overcommit": False}])
+
+        assert not error.value.request_sent
+        assert server.open_sockets == 0
+
+        # The next setup has a connection of its own
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        assert server.open_sockets == 1
+
+    run_in_hass(scenario)
+
+
 def test_stopping_home_assistant_closes_the_connection(run_in_hass):
     """Entries stay loaded at shutdown, so the connection needs its own close."""
 

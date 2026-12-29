@@ -109,6 +109,8 @@ class TrueNASAPI(object):
         # Connections being closed in the background, kept so they are not lost
         self._closing: set[asyncio.Task[None]] = set()
         self._connected = False
+        # Set by close(), after which nothing may connect any more
+        self._closed = False
         self._error = ""
         # What each method last failed with, to log a repeated failure once
         self._failed_methods: dict[str, str] = {}
@@ -126,6 +128,10 @@ class TrueNASAPI(object):
             # overwriting it
             await self.disconnect()
             self._error = ""
+            if self._closed:
+                self._error = ERROR_CANNOT_CONNECT
+                return False
+
             try:
                 async with asyncio.timeout(CONNECT_TIMEOUT):
                     self._ws = await self._session.ws_connect(
@@ -138,6 +144,12 @@ class TrueNASAPI(object):
                 # The coordinator logs that TrueNAS went away, and that it is back,
                 # and the forms show the code, so this is only for the details
                 _LOGGER.debug("TrueNAS %s failed to connect (%s)", self._host, e)
+                return False
+
+            if self._closed:
+                # Closed while this connection was opening
+                await self.disconnect()
+                self._error = ERROR_CANNOT_CONNECT
                 return False
 
             try:
@@ -226,6 +238,18 @@ class TrueNASAPI(object):
             await self._close(ws)
 
         return self._connected
+
+    # ---------------------------
+    #   close
+    # ---------------------------
+    async def close(self) -> None:
+        """Close the connection for good, because the entry is going away.
+
+        An action may still be running then, and an action connects if it has to.
+        Nothing would close that connection, and its pings keep it open.
+        """
+        self._closed = True
+        await self.disconnect()
 
     # ---------------------------
     #   _close

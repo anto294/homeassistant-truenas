@@ -901,9 +901,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "scan_errors", "source": "scan/errors", "default": 0},
             ],
             ensure_vals=[
-                {"name": "available", "default": 0.0},
-                {"name": "total", "default": 0.0},
-                {"name": "usage", "default": 0.0},
+                {"name": "available", "default": None},
+                {"name": "total", "default": None},
+                {"name": "usage", "default": None},
             ],
         )
 
@@ -964,13 +964,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "scan_pause", "source": "scan/pause", "default": 0},
                 {"name": "scan_percentage", "source": "scan/percentage", "default": 0},
                 {"name": "scan_errors", "source": "scan/errors", "default": 0},
-                {"name": "allocated", "default": 0},
-                {"name": "free", "default": 0},
+                {"name": "allocated", "default": None},
+                {"name": "free", "default": None},
             ],
             ensure_vals=[
-                {"name": "available", "default": 0.0},
-                {"name": "total", "default": 0.0},
-                {"name": "usage", "default": 0.0},
+                {"name": "available", "default": None},
+                {"name": "total", "default": None},
+                {"name": "usage", "default": None},
             ],
         )
         if not self.api.connected():
@@ -988,17 +988,10 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.ds["pool"][uid]["pool_errors"] = sum(errors.values())
 
         # Process pools
-        tmp_dataset_available = {}
-        tmp_dataset_total = {}
-        for uid, vals in self.ds["dataset"].items():
-            tmp_dataset_available[self.ds["dataset"][uid]["mountpoint"]] = vals[
-                "available"
-            ]
-
-            tmp_dataset_total[self.ds["dataset"][uid]["mountpoint"]] = (
-                vals["available"] + vals["used"]
-            )
-
+        sizes = {
+            dataset["mountpoint"]: (dataset["available"], dataset["used"])
+            for dataset in self.ds["dataset"].values()
+        }
         for uid, vals in self.ds["pool"].items():
             vals["scan_status"] = scan_status(vals)
             # pool.query only has the latest scan, which may be a resilver or
@@ -1011,32 +1004,22 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 vals["last_scrub"] = vals["scrub_end"]
 
-            if vals["path"] in tmp_dataset_available:
-                self.ds["pool"][uid]["available"] = tmp_dataset_available[vals["path"]]
-
-            if vals["path"] in tmp_dataset_total:
-                self.ds["pool"][uid]["total"] = tmp_dataset_total[vals["path"]]
-
             if vals["name"] in BOOT_POOL_NAMES:
-                self.ds["pool"][uid]["available"] = vals["free"]
-                self.ds["pool"][uid]["total"] = vals["free"] + vals["allocated"]
-
+                available, used = vals["free"], vals["allocated"]
                 # Only there after an answer: the query may have failed this time
-                self.ds["pool"][uid].pop("root_dataset", None)
-
-            if self.ds["pool"][uid]["total"] > 0:
-                self.ds["pool"][uid]["usage"] = round(
-                    (
-                        (
-                            self.ds["pool"][uid]["total"]
-                            - self.ds["pool"][uid]["available"]
-                        )
-                        / self.ds["pool"][uid]["total"]
-                    )
-                    * 100
-                )
+                vals.pop("root_dataset", None)
+            elif vals["status"] == POOL_NOT_IMPORTED:
+                # Its datasets are still in ds, with the sizes from before
+                available, used = None, None
             else:
-                self.ds["pool"][uid]["usage"] = 0
+                available, used = sizes.get(vals["path"], (None, None))
+
+            # None is unknown. 0 would show as a pool that is full.
+            known = available is not None and used is not None
+            total = available + used if known else None
+            vals["available"] = available
+            vals["total"] = total
+            vals["usage"] = round(used / total * 100) if total else total
 
     # ---------------------------
     #   _seen_pools

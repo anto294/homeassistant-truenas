@@ -14,6 +14,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   memory is now unknown, and everything else works.
 - With two or more pools, the dataset entities of a pool that was offline for more
   than an hour were removed until it came back. They now stay, as unavailable.
+- The free space of an offline pool showed 0, or the last value from before. It is now
+  unknown.
 
 ## [2.2.2] - 2026-12-18
 

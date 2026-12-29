@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Added
+
+- A TrueNAS release that is newer than this integration is now used through the newest
+  API version that both know. TrueNAS keeps serving older versions next to its own, so
+  an upgrade should not break the integration, not even TrueNAS 28, which is to remove
+  the way it logs in. Nothing changes on 25.04, 25.10 and 27.0.
+
 ### Changed
 
 - The Available attribute of datasets, and Available and Total of pools, are rounded to

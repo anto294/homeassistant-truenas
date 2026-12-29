@@ -260,6 +260,10 @@ def _real_server(*hang: str, results: dict | None = None) -> Iterator[tuple[int,
             patch("custom_components.truenas_link.api.RESPONSE_TIMEOUT", SHORT_TIMEOUT),
             patch("custom_components.truenas_link.api.HEARTBEAT", SHORT_TIMEOUT / 2),
             patch("custom_components.truenas_link.api.URL_FORMAT", "ws://{host}/api"),
+            patch(
+                "custom_components.truenas_link.api.VERSIONS_URL_FORMAT",
+                "http://{host}/api/versions",
+            ),
         ):
             yield port, handlers
 

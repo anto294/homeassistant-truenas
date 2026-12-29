@@ -8,9 +8,10 @@ import asyncio
 import inspect
 import json
 import tempfile
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiohttp import ThreadedResolver, WSMsgType
 from homeassistant import config_entries, loader
@@ -172,6 +173,9 @@ class FakeTrueNAS:
                 "physmem": 1,
             },
         }
+        # What it offers at /api/versions
+        self.api_versions: Any = ["v25.04.0", "v25.10.0", "v27.0.0"]
+        self.urls: list[str] = []
         self.unanswered: set[str] = set()
         # Methods TrueNAS answers with an error, and its reason
         self.errors: dict[str, str] = {}
@@ -207,10 +211,19 @@ class FakeTrueNAS:
 
         return {"jsonrpc": "2.0", "id": request["id"], "result": result}
 
-    async def connect(self, *_args: Any, **_kwargs: Any) -> FakeWebSocket:
+    async def connect(self, url: str = "", **_kwargs: Any) -> FakeWebSocket:
         """Stand in for aiohttp's ClientSession.ws_connect()."""
+        self.urls.append(url)
         self.sockets.append(FakeWebSocket(self._respond))
         return self.sockets[-1]
+
+    @asynccontextmanager
+    async def get(self, url: str, **_kwargs: Any) -> AsyncIterator[SimpleNamespace]:
+        """Stand in for aiohttp's ClientSession.get(), for the one page in use."""
+        assert url.endswith("/api/versions")
+        yield SimpleNamespace(
+            status=200, json=AsyncMock(return_value=self.api_versions)
+        )
 
     @property
     def open_sockets(self) -> int:
@@ -274,7 +287,10 @@ def run_in_hass() -> Callable[[Callable[..., Awaitable[None]]], None]:
             hass = await _async_start_hass()
             server = FakeTrueNAS()
             try:
-                with patch("aiohttp.ClientSession.ws_connect", server.connect):
+                with (
+                    patch("aiohttp.ClientSession.ws_connect", server.connect),
+                    patch("aiohttp.ClientSession.get", server.get),
+                ):
                     await scenario(hass, server)
             finally:
                 await hass.async_stop(force=True)

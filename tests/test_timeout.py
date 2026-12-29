@@ -463,11 +463,13 @@ def test_closed_connection_ends_the_call():
 
     async def scenario(api, handlers):
         assert await api.connect()
-        handlers[0].close()
+        # In a thread, as the server waits for the client to close its side too
+        closing = asyncio.create_task(asyncio.to_thread(handlers[0].close))
 
         with pytest.raises(TrueNASConnectionError) as err:
             await api.call("query.hang")
 
+        await closing
         assert err.value.request_sent
         assert not api.connected()
 

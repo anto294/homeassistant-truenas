@@ -12,6 +12,7 @@ import json
 from aiohttp import (
     ClientConnectorDNSError,
     ClientConnectorError,
+    ClientError,
     ClientSession,
     ClientWebSocketResponse,
     WSMsgType,
@@ -57,7 +58,35 @@ CONNECT_TIMEOUT = 10
 HEARTBEAT = 40
 # Bytes in one answer, which a system with many datasets can need
 MAX_MESSAGE_SIZE = 16777216
-URL_FORMAT = "wss://{host}/api/current"
+URL_FORMAT = "wss://{host}/api/{version}"
+# TrueNAS serves older versions of its API next to its own, and lists them all here
+VERSIONS_URL_FORMAT = "https://{host}/api/versions"
+VERSION_NAME = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+# The newest version that this integration was checked against
+KNOWN_API_VERSION = (27, 0, 0)
+CURRENT_API = "current"
+
+
+# ---------------------------
+#   api_version_for
+# ---------------------------
+def api_version_for(offered: Any) -> str:
+    """Return the version of the API to use on a TrueNAS that offers these.
+
+    A release that this integration does not know yet can have removed a method, or
+    answer in another way, so it is used through the newest version that both know. Any
+    other release gets its own, as does one that does not tell.
+    """
+    versions = {
+        tuple(map(int, match.groups())): match.group()
+        for name in (offered if isinstance(offered, list) else [])
+        if (match := VERSION_NAME.fullmatch(str(name)))
+    }
+    known = [version for version in versions if version <= KNOWN_API_VERSION]
+    if not known or len(known) == len(versions):
+        return CURRENT_API
+
+    return versions[max(known)]
 
 
 # ---------------------------
@@ -102,7 +131,6 @@ class TrueNASAPI(object):
         self._session = session
         self._host = host
         self._api_key = api_key
-        self._url = URL_FORMAT.format(host=host)
 
         self.lock = asyncio.Lock()
         self._ws: ClientWebSocketResponse | None = None
@@ -134,8 +162,9 @@ class TrueNASAPI(object):
 
             try:
                 async with asyncio.timeout(CONNECT_TIMEOUT):
+                    version = await self._api_version()
                     self._ws = await self._session.ws_connect(
-                        self._url,
+                        URL_FORMAT.format(host=self._host, version=version),
                         heartbeat=HEARTBEAT,
                         max_msg_size=MAX_MESSAGE_SIZE,
                     )
@@ -177,6 +206,34 @@ class TrueNASAPI(object):
                 return False
 
             return self._connected
+
+    # ---------------------------
+    #   _api_version
+    # ---------------------------
+    async def _api_version(self) -> str:
+        """Ask TrueNAS what versions of its API it offers, and return the one to use.
+
+        This needs no login, so no key is sent. It is asked for each connection, as an
+        upgrade ends the last one. Without a connection this fails like connecting does,
+        and any other trouble leaves the choice to TrueNAS.
+        """
+        offered = None
+        try:
+            async with self._session.get(
+                VERSIONS_URL_FORMAT.format(host=self._host), allow_redirects=False
+            ) as response:
+                if response.status == 200:
+                    offered = await response.json(content_type=None)
+        except ClientConnectorError:
+            raise
+        except (ClientError, ValueError) as e:
+            _LOGGER.debug("TrueNAS %s lists no API versions (%s)", self._host, e)
+
+        version = api_version_for(offered)
+        if version != CURRENT_API:
+            _LOGGER.debug("TrueNAS %s is newer, using API %s", self._host, version)
+
+        return version
 
     # ---------------------------
     #   _connect_error_code

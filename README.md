@@ -297,6 +297,8 @@ API references: [all versions](https://api.truenas.com/), [25.10](https://api.tr
 
 The 2.2 releases have been tried on a real system only with TrueNAS 27.0, on 27.0.0 and 27.0.1. What 2.3.0b1 changes has not been tried on a real system yet. 25.04 and 25.10 stay supported through the automated tests, but the current connection client has not been tried on real systems with those versions.
 
+A release newer than 27.0 is used through its 27.0 API, which TrueNAS keeps offering next to its own, so an upgrade should not break the integration. No such release is out yet, so this has not been tried on one. New features of that release need a new version of the integration.
+
 TrueNAS nightly and development builds can change the API at any time; some features may stop working on them.
 
 ## Known limitations

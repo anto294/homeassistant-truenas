@@ -176,7 +176,7 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 - Available updates are checked every 12 hours.
 - The connection logs in again about every 15 minutes, so a revoked API key is noticed.
 - New items, such as a new dataset or VM, get their entities on the next poll, without a reload.
-- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because Docker restarting looks the same, and neither do the datasets of a pool that is offline.
+- An item that TrueNAS does not list becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts towards that hour, because TrueNAS lists no apps while Docker is not running, and neither do the datasets of a pool that is offline or exported.
 - If TrueNAS cannot be reached, entities become unavailable, the log says so once, and they recover on their own.
 - If TrueNAS can be reached but refuses one query, such as the one for the pools, its entities keep their last values for about five minutes and then become unavailable, so that old values do not pass for current ones. The log says which query and why, once, and they recover on their own too.
 
@@ -311,7 +311,7 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs.
 - **Names that differ only in punctuation or case**, such as the datasets `tank/a-b` and `tank/a/b`, get one entity between them, because entity IDs cannot tell them apart. Home Assistant logs that it ignores the others.
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
-- **Deleting the last item of a section**, such as the only VM, does not remove its entity automatically, because an empty list can also be Docker restarting. Delete its device by hand.
+- **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.
 - **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.
 
 ## Troubleshooting

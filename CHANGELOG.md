@@ -21,6 +21,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   entities showed the last values for ever: a pool could stay healthy on a dashboard while
   it was degraded. They now become unavailable after about five minutes, and are back as
   soon as the query works. The log says which one fails, as before.
+- For the same reason, everything that TrueNAS does not list is unavailable at once, also
+  if it lists nothing at all. While Docker is not running, which can be the case for a while
+  after TrueNAS starts, it lists no apps, and they were shown as still running. So was a
+  pool as healthy after the only data pool had been exported. Their entities are still not
+  removed for that.
 - On a system with hundreds of datasets, Home Assistant stopped for a moment at every
   poll, because the work to find removed items grew with the square of their number. With
   600 datasets it was two seconds a minute on a fast computer, and is now a few

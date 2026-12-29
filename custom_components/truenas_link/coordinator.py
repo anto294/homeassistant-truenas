@@ -408,21 +408,17 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #   is_missing
     # ---------------------------
     def is_missing(self, section: str, uid: Any) -> bool:
-        """Return whether TrueNAS no longer lists an item it knows the section of.
+        """Return whether TrueNAS does not list an item, so its entities are unavailable.
 
-        An empty list does not count, as Docker restarting empties the apps. For the
-        same reason a dataset does not count while its pool is not listed. If the pool
-        is listed but not imported, though, none of its datasets is there.
+        The reason does not matter here: whatever they showed last is over. An empty list
+        is what TrueNAS answers for the apps while Docker is not running.
         """
         pool = (self.ds[section].get(uid) or {}).get("pool")
         if section == "dataset" and pool in self.offline_pools:
             return True
 
         present = self.present.get(section)
-        if not present or uid in present:
-            return False
-
-        return section != "dataset" or pool in self.pool_names
+        return present is not None and uid not in present
 
     # ---------------------------
     #   is_removable
@@ -430,14 +426,16 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_removable(self, section: str, uid: Any) -> bool:
         """Return whether a missing item counts towards its removal.
 
-        TrueNAS still lists a pool that is not imported, as OFFLINE, but not its
-        datasets. They are missing, so unavailable, but they come back with the pool.
+        It does not if it may well come back: with Docker, after an empty list, or with
+        its pool. TrueNAS does not list the datasets of a pool that is not imported, which
+        is OFFLINE if TrueNAS still knows it.
         """
-        if not self.is_missing(section, uid):
+        if not self.present.get(section) or not self.is_missing(section, uid):
             return False
 
         item = self.ds[section].get(uid) or {}
-        return section != "dataset" or item.get("pool") not in self.offline_pools
+        imported = self.pool_names - self.offline_pools
+        return section != "dataset" or item.get("pool") in imported
 
     # ---------------------------
     #   _forget_stale_items
@@ -1253,9 +1251,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for pool in pools
             if pool.get("name") and pool.get("status") == POOL_NOT_IMPORTED
         }
+        self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
+        self.present["pool"].add(boot.get("name"))
         if pools:
-            self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
-            self.present["pool"].add(boot.get("name"))
             self.answered.add("pool")
 
     # ---------------------------

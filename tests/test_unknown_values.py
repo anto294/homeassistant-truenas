@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from homeassistant.const import STATE_UNKNOWN
 
 from homeassistant.helpers import entity_registry as er
@@ -402,7 +404,7 @@ def test_dates_that_truenas_does_not_have_are_empty(run_in_hass):
     async def scenario(hass, server):
         server.results = answers("27.0")
         server.results["pool.query"][0]["scan"] = None
-        server.results["replication.query"][0]["job"] = None
+        server.results["replication.query"][0].update(NEVER_RUN)
         server.results["pool.snapshottask.query"][0]["state"] = {"state": "PENDING"}
         await _add_entry(hass)
 
@@ -425,6 +427,87 @@ def test_dates_that_truenas_does_not_have_are_empty(run_in_hass):
             for name in names:
                 assert name in attributes, entity_id
                 assert attributes[name] is None, entity_id
+
+    run_in_hass(scenario)
+
+
+# What TrueNAS 25.10.10 and 27.0.1 answered about replication tasks after they had started
+# again: the job is gone, but how the last run ended is still there
+FINISHED = {
+    "state": {
+        "state": "FINISHED",
+        "datetime": {"$date": 1798576214000},
+        "warnings": [],
+        "last_snapshot": "tank/docs@auto-2026-12-29_11-56",
+    },
+    "job": None,
+}
+FAILED = {
+    "state": {
+        "state": "ERROR",
+        "datetime": {"$date": 1798576214000},
+        "error": "No incremental base on dataset 'tank/docs' and replication from "
+        "scratch is not allowed.",
+        "last_snapshot": None,
+    },
+    "job": None,
+}
+NEVER_RUN = {"state": {"state": "PENDING"}, "job": None}
+# This one is from the source of TrueNAS, for a task whose pool is not there
+ON_HOLD = {
+    "state": {
+        "state": "HOLD",
+        "datetime": {"$date": 1798576214000},
+        "reason": "Pool tank is offline.",
+    },
+    "job": None,
+}
+WHEN = datetime(2026, 12, 29, 20, 30, 14, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("task", "state", "finished"),
+    [
+        (FINISHED, "SUCCESS", WHEN),
+        (FAILED, "FAILED", WHEN),
+        (NEVER_RUN, STATE_UNKNOWN, None),
+        (ON_HOLD, STATE_UNKNOWN, None),
+    ],
+)
+def test_replication_keeps_its_outcome_over_a_restart(
+    run_in_hass, task, state, finished
+):
+    """TrueNAS forgets the job when it restarts, but not that the task failed."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["replication.query"][0].update(task)
+        await _add_entry(hass)
+
+        replication = hass.states.get("sensor.truenas_replication_tank_to_backup")
+        assert replication.state == state
+        assert replication.attributes["State"] == state
+        assert replication.attributes["Time started"] is None
+        assert replication.attributes["Time finished"] == finished
+
+    run_in_hass(scenario)
+
+
+def test_replication_job_says_more_than_the_last_outcome(run_in_hass):
+    """The state still holds how the task ended before, while a job waits to run."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        task = server.results["replication.query"][0]
+        task.update(state=FAILED["state"], job={**task["job"], "state": "WAITING"})
+        entry = await _add_entry(hass)
+
+        entity_id = "sensor.truenas_replication_tank_to_backup"
+        assert _state(hass, entity_id) == "WAITING"
+
+        task["job"]["state"] = "SUCCESS"
+        await _refresh(hass, entry)
+        assert _state(hass, entity_id) == "SUCCESS"
 
     run_in_hass(scenario)
 

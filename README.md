@@ -320,7 +320,6 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **Some VMs and containers are not shown yet:** the VMs of `vm.*` on 25.04.2 and later 25.04 releases, and the containers of 25.10. See [Supported TrueNAS versions](#supported-truenas-versions).
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
 - **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.
-- **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.
 
 ## Troubleshooting
 

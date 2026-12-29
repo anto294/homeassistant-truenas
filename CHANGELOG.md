@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- After TrueNAS restarted, a replication was unknown until its next run, even if the last
+  one had failed. TrueNAS forgets the job then, but not how it ended, so the sensor now
+  keeps saying `SUCCESS` or `FAILED`, with the time. It also says `FAILED` if TrueNAS
+  refuses the settings of the task, so that it never gets a job.
+
 ## [2.3.0b4] - 2026-12-29
 
 This beta also contains everything in the three before it, and replaces them. Every action

@@ -67,6 +67,10 @@ NO_UPDATE_ERRORS = ("ENOPKG", "EREBOOTREQUIRED", "EHAUNAVAILABLE")
 # Graphs of something that is never 0 while TrueNAS runs
 GRAPHS_WITHOUT_ZERO = ("memory", "arcsize")
 
+# How a replication task last ended, in the words of its job. TrueNAS forgets the job when
+# it restarts, but keeps this in the state of the task.
+REPLICATION_OUTCOMES = {"FINISHED": "SUCCESS", "ERROR": "FAILED"}
+
 # Status of a pool that TrueNAS knows but has not imported, such as when its disks are
 # off. pool.query lists such a pool, with null sizes and no scan.
 POOL_NOT_IMPORTED = "OFFLINE"
@@ -1779,6 +1783,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         "transport",
                         "auto",
                         "retention_policy",
+                        "state",
                         "job",
                     ),
                 ),
@@ -1814,8 +1819,24 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "source": "job/progress/description",
                     "default": "unknown",
                 },
+                {"name": "last_state", "source": "state/state", "default": "unknown"},
+                {
+                    "name": "last_time",
+                    "source": "state/datetime/$date",
+                    "default": None,
+                    "convert": "utc_from_timestamp",
+                },
             ],
         )
+
+        for vals in self.ds["replication"].values():
+            # No job: TrueNAS has started again since the last run, or refuses the task
+            if (
+                vals["state"] == "unknown"
+                and vals["last_state"] in REPLICATION_OUTCOMES
+            ):
+                vals["state"] = REPLICATION_OUTCOMES[vals["last_state"]]
+                vals["time_finished"] = vals["last_time"]
 
     # ---------------------------
     #   get_snapshottask

@@ -32,6 +32,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ### Fixed
 
+- The Portuguese (Brazil) translation was never shown, because its file had a name that
+  Home Assistant does not look for. Everything was in English instead.
 - If TrueNAS sends something unexpected for one kind of item, such as the VMs, only that
   keeps its last values, and the log says so. Before, every entity became unavailable, or
   the integration did not load at all, as with some containers of 25.04 until 2.3.0b1.

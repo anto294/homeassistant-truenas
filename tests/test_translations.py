@@ -6,8 +6,12 @@ import json
 from pathlib import Path
 import re
 
+from homeassistant.generated.languages import LANGUAGES as HOME_ASSISTANT_LANGUAGES
+from homeassistant.helpers.translation import async_get_translations
 import pytest
 import yaml
+
+from custom_components.truenas_link.const import DOMAIN
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "truenas_link"
 LANGUAGES = sorted(path.name for path in (COMPONENT / "translations").glob("*.json"))
@@ -39,10 +43,25 @@ def test_all_languages_are_checked():
         "en.json",
         "es.json",
         "it.json",
-        "pt_BR.json",
+        "pt-BR.json",
         "ru.json",
         "sk.json",
     ]
+
+
+def test_home_assistant_loads_every_language(run_in_hass):
+    """It looks for a file by its own code of the language, and else shows English."""
+
+    async def scenario(hass, server):
+        key = f"component.{DOMAIN}.entity.sensor.system_uptime.name"
+        for language in LANGUAGES:
+            code = language.removesuffix(".json")
+            assert code in HOME_ASSISTANT_LANGUAGES
+            texts = await async_get_translations(hass, code, "entity", [DOMAIN])
+            own = _load(COMPONENT / "translations" / language)
+            assert texts[key] == own["entity.sensor.system_uptime.name"], language
+
+    run_in_hass(scenario)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

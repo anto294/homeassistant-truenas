@@ -27,8 +27,14 @@ def _graph(name: str, legend: list[str], identifier: str | None = None) -> dict:
     """Return a reporting.netdata_get_data graph with one mean per legend entry."""
     return {
         "name": name,
-        "identifier": identifier,
+        "identifier": identifier or name,
         "legend": ["time", *legend],
+        "start": MS // 1000 - 60,
+        "end": MS // 1000,
+        "data": [
+            [MS // 1000 - 60 + second, *[value] * len(legend)]
+            for second, value in enumerate((1.0, 2.5, 4.0))
+        ],
         "aggregations": {
             "min": {entry: 1.0 for entry in legend},
             "mean": {entry: 2.5 for entry in legend},
@@ -142,7 +148,7 @@ def _common(version: str) -> dict[str, Any]:
             _graph("cputemp", ["cpu0", "cpu1"]),
             _graph("cpu", ["cpu", "cpu0", "cpu1"]),
             _graph("arcsize", ["size"]),
-            _graph("memory", ["total", "available"]),
+            _graph("memory", ["available"]),
             _graph("interface", ["received", "sent"], "eno1"),
         ],
         "service.query": [

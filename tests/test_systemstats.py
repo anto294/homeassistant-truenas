@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 
+import pytest
+
 from custom_components.truenas_link.coordinator import TrueNASCoordinator
 
 from .test_api import _reply
 
 GIB = 1024**3
+LOADS = ("shortterm", "midterm", "longterm")
 
 
 def _graph(name, legend, mean, identifier=None):
@@ -20,7 +23,7 @@ def _graph(name, legend, mean, identifier=None):
     return {
         "name": name,
         "identifier": identifier,
-        "data": [],
+        "data": [[1762250000 + second, *mean.values()] for second in range(3)],
         "aggregations": {"min": dict(mean), "mean": dict(mean), "max": dict(mean)},
         "start": 1762250000,
         "end": 1762250060,
@@ -107,6 +110,77 @@ def test_arcsize_without_samples_is_unknown(connected_api):
     asyncio.run(coordinator.get_systemstats())
 
     assert coordinator.ds["system_info"]["cache_size-arc_value"] is None
+
+
+def _after_a_boot(name, entry, samples, seconds=57):
+    """Return a graph as TrueNAS 27.0.1 sent it right after it had booted.
+
+    The seconds before its reporting service ran are 0, and count in the mean.
+    """
+    values = [0] * seconds + samples
+    graph = _graph(name, [entry], {entry: sum(values) / len(values)})
+    graph["data"] = [[1762250000 + n, value] for n, value in enumerate(values)]
+    return graph
+
+
+def test_memory_after_a_boot(connected_api):
+    """The time while TrueNAS was off is no time without available memory."""
+    samples = [5665960000, 5658608000, 5763043000, 5667062000]
+    graph = _after_a_boot("memory", "available", samples)
+    assert graph["aggregations"]["mean"]["available"] < 400_000_000
+    api, _ = connected_api(_reply(result=[graph]))
+    coordinator = _coordinator(api)
+    coordinator.ds["system_info"]["physmem"] = 8323395584
+
+    asyncio.run(coordinator.get_systemstats())
+
+    system_info = coordinator.ds["system_info"]
+    # It said 96, and a minute later 30
+    assert system_info["memory-usage_percent"] == 32
+    assert system_info["memory-free_value"] == round(sum(samples) / 4)
+
+
+def test_memory_without_any_sample_yet(connected_api):
+    """Only zeros say nothing, so the last values stay, as without an answer."""
+    graph = _after_a_boot("memory", "available", [])
+    api, _ = connected_api(_reply(result=[graph]))
+    coordinator = _coordinator(api)
+    coordinator.ds["system_info"]["memory-usage_percent"] = 31
+
+    asyncio.run(coordinator.get_systemstats())
+
+    assert coordinator.ds["system_info"]["memory-usage_percent"] == 31
+    assert "memory" not in coordinator.fresh
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected"), [([669858800, 669858802], 669858801), ([], None)]
+)
+def test_arcsize_after_a_boot(connected_api, samples, expected):
+    """The size of the cache has the same gap."""
+    api, _ = connected_api(_reply(result=[_after_a_boot("arcsize", "size", samples)]))
+    coordinator = _coordinator(api)
+
+    asyncio.run(coordinator.get_systemstats())
+
+    assert coordinator.ds["system_info"]["cache_size-arc_value"] == expected
+
+
+def test_zero_is_a_reading_elsewhere(connected_api):
+    """A processor and a network can be idle, so their zeros count."""
+    graphs = [
+        _graph("cpu", ["cpu"], {"cpu": 0}),
+        _graph("load", ["shortterm", "midterm", "longterm"], dict.fromkeys(LOADS, 0)),
+        _graph("interface", ["received", "sent"], {"received": 0, "sent": 0}, "eno1"),
+    ]
+    api, _ = connected_api(_reply(result=graphs))
+    coordinator = _coordinator(api)
+
+    asyncio.run(coordinator.get_systemstats())
+
+    assert coordinator.ds["system_info"]["cpu_usage"] == 0
+    assert coordinator.ds["system_info"]["load_longterm"] == 0
+    assert coordinator.ds["interface"]["eno1"] == {"rx": 0, "tx": 0}
 
 
 def _graphs_by_request(request):

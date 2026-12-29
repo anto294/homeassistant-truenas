@@ -8,6 +8,7 @@ import logging
 import re
 
 from datetime import datetime, timedelta
+from statistics import fmean
 from time import monotonic
 from typing import Any
 
@@ -62,6 +63,9 @@ SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
 # The errors of update.status that mean that there is nothing to install. With any other,
 # such as when the update server cannot be reached, TrueNAS does not know.
 NO_UPDATE_ERRORS = ("ENOPKG", "EREBOOTREQUIRED", "EHAUNAVAILABLE")
+
+# Graphs of something that is never 0 while TrueNAS runs
+GRAPHS_WITHOUT_ZERO = ("memory", "arcsize")
 
 # Status of a pool that TrueNAS knows but has not imported, such as when its disks are
 # off. pool.query lists such a pool, with null sizes and no scan.
@@ -1017,7 +1021,23 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return {}
 
         tmp_mean = tmp_aggregations.get("mean")
-        return tmp_mean if isinstance(tmp_mean, dict) else {}
+        if not isinstance(tmp_mean, dict):
+            return {}
+
+        if graph.get("name") not in GRAPHS_WITHOUT_ZERO:
+            return tmp_mean
+
+        # For each second without a sample, such as those before it booted, TrueNAS
+        # answers 0. It leaves those out of the mean of a temperature, but not of these:
+        # after a boot, no available memory for most of the window meant 96% in use.
+        samples = {
+            name: [row[column] for row in graph.get("data") or [] if row[column]]
+            for column, name in enumerate(graph.get("legend") or [])
+        }
+        return {
+            name: fmean(samples[name]) if samples.get(name) else None
+            for name in tmp_mean
+        }
 
     # ---------------------------
     #   _systemstats_process

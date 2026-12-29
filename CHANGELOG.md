@@ -16,6 +16,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - The scrub actions check what the pool is doing now, as the other actions do. They went by
   the last poll, so a scrub that had started on TrueNAS itself less than a minute before
   could not be paused.
+- After every start of TrueNAS, the memory usage showed up to 100% for a minute, which can
+  set off an automation for a system that runs out of memory. For the seconds while it was
+  off, TrueNAS reports 0 as the available memory. These no longer count, nor do they for
+  the ARC size.
 
 ## [2.3.0b3] - 2026-12-29
 

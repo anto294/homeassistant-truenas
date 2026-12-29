@@ -61,6 +61,11 @@ def _access_level_selector() -> SelectSelector:
     )
 
 
+def _field_of(errorcode: str) -> str:
+    """Return the field of a form that an error of the connection test is about."""
+    return CONF_API_KEY if errorcode == "invalid_key" else CONF_HOST
+
+
 def _host_without_port(host: str) -> str:
     """Return a host as a system announces it, which is without its port."""
     return host.rsplit(":", 1)[0]
@@ -262,7 +267,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
                 truenas_config[CONF_VERIFY_SSL],
             )
             if errorcode is not None:
-                errors[CONF_HOST] = errorcode
+                errors[_field_of(errorcode)] = errorcode
             elif self._system_id is not None:
                 await self.async_set_unique_id(self._system_id, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
@@ -316,7 +321,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
                 truenas_config[CONF_VERIFY_SSL],
             )
             if errorcode is not None:
-                errors[CONF_HOST] = errorcode
+                errors[_field_of(errorcode)] = errorcode
             else:
                 await self._async_abort_if_other_system(reconfigure_entry)
 

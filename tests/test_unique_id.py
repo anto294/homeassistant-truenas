@@ -367,7 +367,7 @@ def test_setup_recovers_from_an_error(run_in_hass):
         fields = {"host": "nas", "access_level": "admin", **FIELDS}
 
         failed = await _configure(hass, flow, {**fields, "api_key": "wrong"})
-        assert failed["errors"] == {"host": "invalid_key"}
+        assert failed["errors"] == {"api_key": "invalid_key"}
 
         result = await _configure(hass, flow, {**fields, "api_key": "good"})
         assert result["type"] == "create_entry"
@@ -395,7 +395,7 @@ def test_reconfigure_recovers_from_an_error(run_in_hass):
         fields = {"host": "new-host", **FIELDS}
 
         failed = await _configure(hass, flow, {**fields, "api_key": "wrong"})
-        assert failed["errors"] == {"host": "invalid_key"}
+        assert failed["errors"] == {"api_key": "invalid_key"}
         assert entry.data["host"] == "nas"
 
         result = await _configure(hass, flow, {**fields, "api_key": "new"})

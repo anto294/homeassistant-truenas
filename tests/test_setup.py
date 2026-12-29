@@ -222,7 +222,7 @@ def test_reconfigure_form_keeps_a_stored_false_after_an_error(run_in_hass):
             },
         )
 
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         assert result["data_schema"](FORM_KEYS)["verify_ssl"] is False
 
     run_in_hass(scenario)
@@ -268,7 +268,7 @@ def test_setup_form_keeps_false_after_an_error(run_in_hass):
             },
         )
 
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         data = result["data_schema"](FORM_KEYS)
         assert data["verify_ssl"] is False
 
@@ -370,7 +370,7 @@ def test_reconfigure_form_never_gets_the_stored_key(run_in_hass):
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], RECONFIGURE_FIELDS
         )
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         assert STORED_KEY not in str(_form(result))
 
     run_in_hass(scenario)
@@ -432,7 +432,7 @@ def test_reconfigure_keeps_an_entered_key_only_until_it_is_cleared(run_in_hass):
         result = await hass.config_entries.flow.async_configure(
             flow["flow_id"], {**RECONFIGURE_FIELDS, "api_key": NEW_KEY}
         )
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         field = _form(result)["api_key"]
         _assert_masked(field)
         assert field["suggested"] == NEW_KEY

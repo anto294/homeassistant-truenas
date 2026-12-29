@@ -7,6 +7,11 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- When you add or reconfigure a system, an error about the API key shows under the API key,
+  no longer under the host.
+
 ### Fixed
 
 - On a system with hundreds of datasets, Home Assistant stopped for a moment at every

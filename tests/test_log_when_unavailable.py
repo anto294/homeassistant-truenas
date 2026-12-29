@@ -165,7 +165,7 @@ def test_form_with_a_connection_error_logs_nothing_above_debug(run_in_hass, capl
                 },
             )
 
-        assert result["errors"] == {"host": "invalid_key"}
+        assert result["errors"] == {"api_key": "invalid_key"}
         assert _messages(caplog) == []
 
     run_in_hass(scenario)

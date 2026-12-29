@@ -998,7 +998,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b4...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b5...HEAD
+[2.3.0b5]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b4...v2.3.0b5
 [2.3.0b4]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...v2.3.0b4
 [2.3.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...v2.3.0b3
 [2.3.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...v2.3.0b2

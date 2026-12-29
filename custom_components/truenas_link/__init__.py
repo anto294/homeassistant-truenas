@@ -152,12 +152,12 @@ async def async_setup_entry(
         await coordinator.async_config_entry_first_refresh()
     except Exception:
         # A setup retry starts over with a new coordinator and connection
-        await coordinator.api.disconnect()
+        await coordinator.api.close()
         raise
 
     async def async_close_connection(_event: Event) -> None:
         """Close the connection when Home Assistant stops, as entries stay loaded."""
-        await coordinator.api.disconnect()
+        await coordinator.api.close()
 
     config_entry.async_on_unload(
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_close_connection)
@@ -209,7 +209,7 @@ async def async_unload_entry(
     if unload_ok := await hass.config_entries.async_unload_platforms(
         config_entry, PLATFORMS
     ):
-        await config_entry.runtime_data.api.disconnect()
+        await config_entry.runtime_data.api.close()
 
     return unload_ok
 

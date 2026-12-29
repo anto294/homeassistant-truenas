@@ -7,6 +7,45 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Changed
+
+- On TrueNAS 25.10 and later, the service actions use `service.control`. TrueNAS 27.0
+  removed `service.start`, `service.stop`, `service.restart` and `service.reload` from
+  its API and only still answers them for now, which the notes of 2.2.1 missed. The
+  actions work as before, and polls no longer wait for them.
+- Home Assistant no longer asks TrueNAS for fields of VMs, containers and apps that it
+  does not use. Some hold secrets, such as the password of a VM's display, which were
+  kept out of the logs but did not need to be sent at all.
+
+### Removed
+
+- Attributes for which TrueNAS has no value, so they always showed the same thing: Is
+  decrypted on pools, and Hddstandby force and Acousticlevel on disks. Togglesmart now
+  only shows on TrueNAS 25.04, as later releases do not have that setting.
+
+### Fixed
+
+- On TrueNAS 25.04, one container or VM without a memory limit made the whole
+  integration fail to load. New instances have no limit, so this was common. Its
+  memory is now unknown, and everything else works.
+- With two or more pools, the dataset entities of a pool that was offline for more
+  than an hour were removed until it came back. They now stay, as unavailable.
+- The free space of an offline pool showed 0, or the last value from before, and its
+  errors showed 0. They are now unknown.
+- After a TrueNAS update installed from Home Assistant, the update entity could stay in
+  progress for up to 12 hours, and refuse to install again. It now follows the job on
+  TrueNAS, also while the job waits for another one, and the log says why one failed.
+- An app updated once from Home Assistant could not be updated again until a restart
+  ("Update installation already in progress"). App updates now also show their progress.
+- System statistics that TrueNAS refused once, such as right after it started, stayed at
+  their last value until a restart. They are asked for again when TrueNAS comes back.
+- Reloading or removing an entry while one of its actions was running could leave a
+  connection to TrueNAS open until Home Assistant stopped.
+- The Checksum attribute of a dataset showed `1`. It now shows what ZFS says, such as
+  `on` or `sha256`.
+- Diagnostics and the debug log hid the serial number of a disk, but not the identifier
+  that repeats it. If you attached either to a public issue, you may want to remove it.
+
 ## [2.2.2] - 2026-12-18
 
 A maintenance release. Nothing changes in how the integration works.

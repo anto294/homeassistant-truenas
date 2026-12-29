@@ -34,9 +34,10 @@ DEFAULT_ACCESS_LEVEL = ACCESS_LEVEL_READ_ONLY
 LEGACY_ACCESS_LEVEL = ACCESS_LEVEL_ADMIN
 
 # Successful polls an item must be gone before its entities are removed, about an
-# hour. Until then its entities are unavailable. Removing an entity loses its
-# customizations, while waiting costs little, and things do go away for a while: a
-# disk that is being replaced or a pool that is still importing after a reboot.
+# hour. Until then its entities are unavailable. Things do go away for a while, such as
+# a disk that is being replaced, and waiting costs little. Home Assistant gives an
+# entity its customizations back if it returns, but until then the dashboards and
+# automations that use it point to nothing.
 STALE_AFTER_POLLS = 60
 
 # Seconds between polls
@@ -57,16 +58,25 @@ TO_REDACT = {
     "system_serial",
     "ip4_addr",
     "ip6_addr",
+    "address",
+    "mac",
     "account",
     "key",
     "alert_messages",
     "hostname",
     "link_address",
+    "hardware_link_address",
+    "permanent_link_address",
+    # The world wide name of a disk, which is as unique as its serial number
+    "lunid",
+    # Holds the customer of a TrueNAS Enterprise license
+    "license",
     "access_key_id",
     "secret_access_key",
     "client_secret",
     "token",
     "pass",
+    "passwd",
     "private_key",
     "encryption_key",
     "service_account_credentials",
@@ -93,6 +103,9 @@ TO_REDACT = {
     "formatted",
     "text",
 }
+
+# States of a job, or of the last job of a task, that is not over
+JOB_ACTIVE_STATES = ("WAITING", "RUNNING")
 
 SCAN_IDLE = "idle"
 SCAN_SCRUBBING = "scrubbing"

@@ -50,11 +50,10 @@ def _dataset(name: str, used: int) -> dict[str, Any]:
         "name": name,
         "pool": name.split("/")[0],
         "mountpoint": f"/mnt/{name}",
-        "comments": _parsed(""),
         "deduplication": _parsed(False),
         "atime": _parsed(False),
         "casesensitivity": _parsed("SENSITIVE"),
-        "checksum": _parsed("ON"),
+        "checksum": {**_parsed(True), "rawvalue": "on", "value": "ON"},
         "exec": _parsed(True),
         "sync": _parsed("STANDARD"),
         "compression": _parsed("LZ4"),
@@ -170,10 +169,7 @@ def _common(version: str) -> dict[str, Any]:
                 "serial": "DISK1",
                 "size": 4000787030016,
                 "hddstandby": "ALWAYS ON",
-                "hddstandby_force": False,
                 "advpowermgmt": "DISABLED",
-                "acousticlevel": "DISABLED",
-                "togglesmart": True,
                 "model": "WDC",
                 "rotationrate": 7200,
                 "type": "HDD",
@@ -186,10 +182,7 @@ def _common(version: str) -> dict[str, Any]:
                 "serial": "DISK2",
                 "size": 1000204886016,
                 "hddstandby": "ALWAYS ON",
-                "hddstandby_force": False,
                 "advpowermgmt": "DISABLED",
-                "acousticlevel": "DISABLED",
-                "togglesmart": True,
                 "model": "Samsung",
                 "rotationrate": None,
                 "type": "SSD",
@@ -210,7 +203,6 @@ def _common(version: str) -> dict[str, Any]:
                 "path": "/mnt/tank",
                 "status": "ONLINE",
                 "healthy": True,
-                "is_decrypted": True,
                 "autotrim": {"parsed": False, "value": "off"},
                 "scan": _scan(),
                 "topology": _topology(),
@@ -223,16 +215,9 @@ def _common(version: str) -> dict[str, Any]:
             "path": "/",
             "status": "ONLINE",
             "healthy": True,
-            "is_decrypted": True,
             "autotrim": {"parsed": False, "value": "off"},
             "allocated": 1000000,
             "free": 9000000,
-            "root_dataset": {
-                "properties": {
-                    "available": {"parsed": 9000000},
-                    "used": {"parsed": 1000000},
-                }
-            },
             "scan": _scan(),
             "topology": _topology(),
         },
@@ -377,6 +362,9 @@ def answers(version: str) -> dict[str, Any]:
     full_version = {"25.04": "25.04.2", "25.10": "25.10.1", "27.0": "27.0.0-RC.1"}
     result = _common(full_version[version])
     if version == "25.04":
+        for disk in result["disk.query"]:
+            disk["togglesmart"] = True
+
         result["update.check_available"] = {"status": "UNAVAILABLE", "version": None}
         result["virt.instance.query"] = [
             {
@@ -394,8 +382,9 @@ def answers(version: str) -> dict[str, Any]:
                 "name": "alpine",
                 "type": "CONTAINER",
                 "status": "STOPPED",
+                # Without limits, as new instances are
                 "cpu": None,
-                "memory": 2147483648,
+                "memory": None,
                 "autostart": False,
                 "image": {"description": "Alpine"},
             },

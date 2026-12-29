@@ -13,6 +13,8 @@ from .const import (
     TO_REDACT,
 )
 
+REDACTED = "**REDACTED**"
+
 
 # ---------------------------
 #   format_attribute
@@ -54,19 +56,29 @@ def is_system_id(unique_id: str | None) -> bool:
 
 
 # ---------------------------
+#   _redact_value
+# ---------------------------
+def _redact_value(key: Any, value: Any) -> Any:
+    """Return what may be logged of a value, going by the name of its field."""
+    name = str(key).lower()
+    if name in TO_REDACT and value is not None:
+        return REDACTED
+
+    # A disk's identifier is its kind in braces, then often the serial number. Other
+    # fields have this name too, such as the interface of a graph, and stay readable.
+    if name == "identifier" and str(value).startswith("{serial"):
+        return f"{str(value).split('}')[0]}}}{REDACTED}"
+
+    return redact_secrets(value)
+
+
+# ---------------------------
 #   redact_secrets
 # ---------------------------
 def redact_secrets(data: Any) -> Any:
-    """Return a copy of an API request or response that is safe to log."""
+    """Return a copy of what TrueNAS sent, or is sent, that is safe to share."""
     if isinstance(data, Mapping):
-        return {
-            key: (
-                "**REDACTED**"
-                if str(key).lower() in TO_REDACT and value is not None
-                else redact_secrets(value)
-            )
-            for key, value in data.items()
-        }
+        return {key: _redact_value(key, value) for key, value in data.items()}
 
     if isinstance(data, (list, tuple)):
         return [redact_secrets(item) for item in data]

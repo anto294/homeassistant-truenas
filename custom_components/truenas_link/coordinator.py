@@ -26,10 +26,11 @@ from homeassistant.const import (
 )
 
 from .api import TrueNASAPI
-from .apiparser import parse_api
+from .apiparser import from_entry, parse_api
 from .const import (
     BOOT_POOL_NAMES,
     DOMAIN,
+    JOB_ACTIVE_STATES,
     LOGIN_INTERVAL,
     UPDATE_INTERVAL,
     STALE_AFTER_POLLS,
@@ -54,8 +55,27 @@ MAX_ALERT_MESSAGE_LENGTH = 255
 # reboot takes much longer than this, between firmware and importing the pools.
 UPTIME_TOLERANCE = 10
 
+# The job of a system update. 25.10 moved it from update.update to update.run.
+SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
+
+# Status of a pool that TrueNAS knows but has not imported, such as when its disks are
+# off. pool.query lists such a pool, with null sizes and no scan.
+POOL_NOT_IMPORTED = "OFFLINE"
+
 # First "<major>.<minor>" pair in a TrueNAS version string
 _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
+
+
+# ---------------------------
+#   _only
+# ---------------------------
+def _only(*fields: str) -> list[Any]:
+    """Return the parameters of a query for some fields of every item.
+
+    The others stay on TrueNAS: they can hold secrets, such as the password of a VM's
+    display, the environment of a container or the notes of an app.
+    """
+    return [[], {"select": list(fields)}]
 
 
 # ---------------------------
@@ -158,8 +178,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.present: dict[str, set[Any]] = {}
         # Sections whose answer in the current poll was a list with something in it
         self.answered: set[str] = set()
-        # Names of the pools in TrueNAS' last answer
+        # Names of the pools in TrueNAS' last answer, and of those not imported
         self.pool_names: set[str] = set()
+        self.offline_pools: set[str] = set()
         self.stale_after_polls = STALE_AFTER_POLLS
         # Successful polls without an item, per section, and per registry entity
         self._stale_item_polls: dict[str, dict[Any, int]] = {}
@@ -192,6 +213,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.answered = set()
         # Not waiting for the interval to pass: the next poll may be a minute after it
         next_poll_at = monotonic() - self.last_login + UPDATE_INTERVAL
+        if not self.api.connected():
+            # TrueNAS may have booted since, or be another version by now, so the
+            # graphs it could not serve before get another try
+            self._systemstats_errored.clear()
+
         if not self.api.connected() or next_poll_at > LOGIN_INTERVAL:
             await self.api.connect()
             self.last_login = monotonic()
@@ -264,19 +290,34 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def is_missing(self, section: str, uid: Any) -> bool:
         """Return whether TrueNAS no longer lists an item it knows the section of.
 
-        An empty list does not count: Docker restarting empties the apps, and a
-        pool that is not imported yet empties its datasets. For the same reason a
-        dataset does not count while its pool is not there.
+        An empty list does not count, as Docker restarting empties the apps. For the
+        same reason a dataset does not count while its pool is not listed. If the pool
+        is listed but not imported, though, none of its datasets is there.
         """
+        pool = (self.ds[section].get(uid) or {}).get("pool")
+        if section == "dataset" and pool in self.offline_pools:
+            return True
+
         present = self.present.get(section)
         if not present or uid in present:
             return False
 
-        if section == "dataset":
-            item = self.ds["dataset"].get(uid) or {}
-            return item.get("pool") in self.pool_names
+        return section != "dataset" or pool in self.pool_names
 
-        return True
+    # ---------------------------
+    #   is_removable
+    # ---------------------------
+    def is_removable(self, section: str, uid: Any) -> bool:
+        """Return whether a missing item counts towards its removal.
+
+        TrueNAS still lists a pool that is not imported, as OFFLINE, but not its
+        datasets. They are missing, so unavailable, but they come back with the pool.
+        """
+        if not self.is_missing(section, uid):
+            return False
+
+        item = self.ds[section].get(uid) or {}
+        return section != "dataset" or item.get("pool") not in self.offline_pools
 
     # ---------------------------
     #   _forget_stale_items
@@ -285,7 +326,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Drop items from the data after many successful polls without them."""
         for section in self.answered:
             polls = self._stale_item_polls.setdefault(section, {})
-            missing = {uid for uid in self.ds[section] if self.is_missing(section, uid)}
+            missing = {
+                uid for uid in self.ds[section] if self.is_removable(section, uid)
+            }
             for uid in set(polls) - missing:
                 del polls[uid]
 
@@ -329,7 +372,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "update_available", "type": "bool", "default": False},
                 {"name": "update_progress", "default": 0},
                 {"name": "update_jobid", "default": 0},
-                {"name": "update_state", "default": "unknown"},
             ],
         )
         if not self.api.connected():
@@ -338,36 +380,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.ds["system_info"]["update_available"]:
             self.ds["system_info"]["update_version"] = self.ds["system_info"]["version"]
 
-        if self.ds["system_info"]["update_jobid"]:
-            self.ds["system_info"] = parse_api(
-                data=self.ds["system_info"],
-                source=await self.api.query(
-                    "core.get_jobs",
-                    params=[[["id", "=", self.ds["system_info"]["update_jobid"]]]],
-                ),
-                vals=[
-                    {
-                        "name": "update_progress",
-                        "source": "progress/percent",
-                        "default": 0,
-                    },
-                    {
-                        "name": "update_state",
-                        "source": "state",
-                        "default": "unknown",
-                    },
-                ],
-            )
+        if job_id := self.ds["system_info"]["update_jobid"]:
+            jobs = await self._active_jobs([job_id], SYSTEM_UPDATE_METHODS)
             if not self.api.connected():
                 return
 
-            if (
-                self.ds["system_info"]["update_state"] != "RUNNING"
-                or not self.ds["system_info"]["update_available"]
-            ):
-                self.ds["system_info"]["update_progress"] = 0
-                self.ds["system_info"]["update_jobid"] = 0
-                self.ds["system_info"]["update_state"] = "unknown"
+            self._follow_job(self.ds["system_info"], jobs.get(job_id))
 
         self._detect_version(self.ds["system_info"].get("version"))
 
@@ -429,6 +447,53 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "tx", "default": None},
             ],
         )
+
+    # ---------------------------
+    #   _active_jobs
+    # ---------------------------
+    async def _active_jobs(
+        self, job_ids: list[Any], methods: tuple[str, ...]
+    ) -> dict[Any, dict[str, Any]]:
+        """Return the jobs among some ids that are not over, and log why any failed.
+
+        TrueNAS keeps its jobs in memory and numbers them from 1 at each boot. After a
+        reboot an id is unknown, or belongs to a job of another method, and either way
+        the job it stood for is over.
+        """
+        jobs = await self.api.query(
+            "core.get_jobs",
+            params=[
+                [["id", "in", job_ids], ["method", "in", list(methods)]],
+                {"select": ["id", "method", "state", "progress", "error"]},
+            ],
+        )
+        active = {}
+        for job in jobs or []:
+            if job["state"] in JOB_ACTIVE_STATES:
+                active[job["id"]] = job
+            elif job["state"] != "SUCCESS":
+                # The action that started it returned long ago, so it cannot tell
+                _LOGGER.error(
+                    "TrueNAS %s did not complete %s: %s",
+                    self.host,
+                    job["method"],
+                    job.get("error") or job["state"],
+                )
+
+        return active
+
+    # ---------------------------
+    #   _follow_job
+    # ---------------------------
+    @staticmethod
+    def _follow_job(vals: dict[str, Any], job: dict[str, Any] | None) -> None:
+        """Store the progress of an update, or that it is over if there is no job."""
+        if job is None:
+            vals["update_jobid"] = 0
+            vals["update_progress"] = 0
+            return
+
+        vals["update_progress"] = from_entry(job, "progress/percent", 0) or 0
 
     # ---------------------------
     #   _detect_version
@@ -844,7 +909,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "path", "default": "unknown"},
                 {"name": "status", "default": "unknown"},
                 {"name": "healthy", "type": "bool", "default": False},
-                {"name": "is_decrypted", "type": "bool", "default": False},
                 {
                     "name": "autotrim",
                     "source": "autotrim/parsed",
@@ -879,9 +943,9 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "scan_errors", "source": "scan/errors", "default": 0},
             ],
             ensure_vals=[
-                {"name": "available", "default": 0.0},
-                {"name": "total", "default": 0.0},
-                {"name": "usage", "default": 0.0},
+                {"name": "available", "default": None},
+                {"name": "total", "default": None},
+                {"name": "usage", "default": None},
             ],
         )
 
@@ -898,23 +962,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "path", "default": "unknown"},
                 {"name": "status", "default": "unknown"},
                 {"name": "healthy", "type": "bool", "default": False},
-                {"name": "is_decrypted", "type": "bool", "default": False},
                 {
                     "name": "autotrim",
                     "source": "autotrim/parsed",
                     "type": "bool",
                     "default": False,
-                },
-                {"name": "root_dataset"},
-                {
-                    "name": "root_dataset_available",
-                    "source": "root_dataset/properties/available/parsed",
-                    "default": 0,
-                },
-                {
-                    "name": "root_dataset_used",
-                    "source": "root_dataset/properties/used/parsed",
-                    "default": 0,
                 },
                 {
                     "name": "scan_function",
@@ -942,13 +994,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "scan_pause", "source": "scan/pause", "default": 0},
                 {"name": "scan_percentage", "source": "scan/percentage", "default": 0},
                 {"name": "scan_errors", "source": "scan/errors", "default": 0},
-                {"name": "allocated", "default": 0},
-                {"name": "free", "default": 0},
+                {"name": "allocated", "default": None},
+                {"name": "free", "default": None},
             ],
             ensure_vals=[
-                {"name": "available", "default": 0.0},
-                {"name": "total", "default": 0.0},
-                {"name": "usage", "default": 0.0},
+                {"name": "available", "default": None},
+                {"name": "total", "default": None},
+                {"name": "usage", "default": None},
             ],
         )
         if not self.api.connected():
@@ -961,22 +1013,19 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         for uid, raw_pool in raw_pools.items():
             if uid in self.ds["pool"]:
-                errors = topology_errors(raw_pool.get("topology"))
-                self.ds["pool"][uid].update(errors)
-                self.ds["pool"][uid]["pool_errors"] = sum(errors.values())
+                topology = raw_pool.get("topology")
+                errors = topology_errors(topology)
+                total_errors = sum(errors.values())
+                # Without a topology, as for an offline pool, nothing was counted
+                known = topology is not None
+                self.ds["pool"][uid].update(errors if known else dict.fromkeys(errors))
+                self.ds["pool"][uid]["pool_errors"] = total_errors if known else None
 
         # Process pools
-        tmp_dataset_available = {}
-        tmp_dataset_total = {}
-        for uid, vals in self.ds["dataset"].items():
-            tmp_dataset_available[self.ds["dataset"][uid]["mountpoint"]] = vals[
-                "available"
-            ]
-
-            tmp_dataset_total[self.ds["dataset"][uid]["mountpoint"]] = (
-                vals["available"] + vals["used"]
-            )
-
+        sizes = {
+            dataset["mountpoint"]: (dataset["available"], dataset["used"])
+            for dataset in self.ds["dataset"].values()
+        }
         for uid, vals in self.ds["pool"].items():
             vals["scan_status"] = scan_status(vals)
             # pool.query only has the latest scan, which may be a resilver or
@@ -989,32 +1038,20 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 vals["last_scrub"] = vals["scrub_end"]
 
-            if vals["path"] in tmp_dataset_available:
-                self.ds["pool"][uid]["available"] = tmp_dataset_available[vals["path"]]
-
-            if vals["path"] in tmp_dataset_total:
-                self.ds["pool"][uid]["total"] = tmp_dataset_total[vals["path"]]
-
             if vals["name"] in BOOT_POOL_NAMES:
-                self.ds["pool"][uid]["available"] = vals["free"]
-                self.ds["pool"][uid]["total"] = vals["free"] + vals["allocated"]
-
-                # Only there after an answer: the query may have failed this time
-                self.ds["pool"][uid].pop("root_dataset", None)
-
-            if self.ds["pool"][uid]["total"] > 0:
-                self.ds["pool"][uid]["usage"] = round(
-                    (
-                        (
-                            self.ds["pool"][uid]["total"]
-                            - self.ds["pool"][uid]["available"]
-                        )
-                        / self.ds["pool"][uid]["total"]
-                    )
-                    * 100
-                )
+                available, used = vals["free"], vals["allocated"]
+            elif vals["status"] == POOL_NOT_IMPORTED:
+                # Its datasets are still in ds, with the sizes from before
+                available, used = None, None
             else:
-                self.ds["pool"][uid]["usage"] = 0
+                available, used = sizes.get(vals["path"], (None, None))
+
+            # None is unknown. 0 would show as a pool that is full.
+            known = available is not None and used is not None
+            total = available + used if known else None
+            vals["available"] = available
+            vals["total"] = total
+            vals["usage"] = round(used / total * 100) if total else total
 
     # ---------------------------
     #   _seen_pools
@@ -1030,6 +1067,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         names = {pool["name"] for pool in pools if pool.get("name")}
         self.pool_names = names | {str(boot.get("name"))}
+        self.offline_pools = {
+            pool["name"]
+            for pool in pools
+            if pool.get("name") and pool.get("status") == POOL_NOT_IMPORTED
+        }
         if pools:
             self.present["pool"] = {pool["guid"] for pool in pools if pool.get("guid")}
             self.present["pool"].add(boot.get("name"))
@@ -1069,7 +1111,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "source": "casesensitivity/parsed",
                     "default": "unknown",
                 },
-                {"name": "checksum", "source": "checksum/parsed", "default": "unknown"},
+                # Not the parsed value, which is true for "on" and can be null otherwise
+                {
+                    "name": "checksum",
+                    "source": "checksum/rawvalue",
+                    "default": "unknown",
+                },
                 {
                     "name": "exec",
                     "source": "exec/parsed",
@@ -1113,6 +1160,14 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get disks from TrueNAS."""
         disks = await self.api.query("disk.query")
         self._async_follow_new_identifiers(disks)
+        only_on_25_04 = [{"name": "togglesmart", "type": "bool", "default": False}]
+        if self.version_at_least(25, 10):
+            # Nothing to read, as a default would show as the setting, and nothing to
+            # keep from before an upgrade
+            only_on_25_04 = []
+            for disk in self.ds["disk"].values():
+                disk.pop("togglesmart", None)
+
         self.ds["disk"] = parse_api(
             data=self.ds["disk"],
             source=self._seen("disk", "identifier", disks),
@@ -1123,10 +1178,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "serial", "default": "unknown"},
                 {"name": "size", "default": "unknown"},
                 {"name": "hddstandby", "default": "unknown"},
-                {"name": "hddstandby_force", "type": "bool", "default": False},
                 {"name": "advpowermgmt", "default": "unknown"},
-                {"name": "acousticlevel", "default": "unknown"},
-                {"name": "togglesmart", "type": "bool", "default": False},
+                *only_on_25_04,
                 {"name": "model", "default": "unknown"},
                 {"name": "rotationrate", "default": "unknown"},
                 {"name": "type", "default": "unknown"},
@@ -1223,7 +1276,24 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         same. The numeric libvirt id that vm.start/vm.stop expect is stored
         in "vm_id".
         """
-        tmp_source = self._seen("vm", "name", await self.api.query("vm.query"))
+        tmp_source = self._seen(
+            "vm",
+            "name",
+            await self.api.query(
+                "vm.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "description",
+                    "vcpus",
+                    "cores",
+                    "threads",
+                    "memory",
+                    "autostart",
+                    "status",
+                ),
+            ),
+        )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
             # them (entities would raise KeyError) or converting them twice.
@@ -1264,7 +1334,23 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ---------------------------
     async def _get_vm_virt(self) -> None:
         """Get VMs and containers with virt.instance.query (TrueNAS 25.04)."""
-        tmp_source = self._seen("vm", "id", await self.api.query("virt.instance.query"))
+        tmp_source = self._seen(
+            "vm",
+            "id",
+            await self.api.query(
+                "virt.instance.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "type",
+                    "cpu",
+                    "memory",
+                    "autostart",
+                    "image",
+                    "status",
+                ),
+            ),
+        )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
             # them (entities would raise KeyError) or converting them twice.
@@ -1290,7 +1376,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
         for uid, vals in self.ds["vm"].items():
-            self.ds["vm"][uid]["memory"] = round(vals["memory"] / 1024 / 1024 / 1024)
+            # In bytes. null is an instance without a limit, as new ones are.
+            if vals["memory"] is not None:
+                self.ds["vm"][uid]["memory"] = round(
+                    vals["memory"] / 1024 / 1024 / 1024
+                )
             self.ds["vm"][uid]["running"] = vals["status"] == "RUNNING"
 
     # ---------------------------
@@ -1310,7 +1400,20 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         tmp_source = self._seen(
-            "container", "name", await self.api.query("container.query")
+            "container",
+            "name",
+            await self.api.query(
+                "container.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "description",
+                    "autostart",
+                    "cpuset",
+                    "memory",
+                    "status",
+                ),
+            ),
         )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
@@ -1359,21 +1462,16 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "cloudsync.query",
-                    params=[
-                        [],
-                        {
-                            "select": [
-                                "id",
-                                "description",
-                                "direction",
-                                "path",
-                                "enabled",
-                                "transfer_mode",
-                                "snapshot",
-                                "job",
-                            ]
-                        },
-                    ],
+                    params=_only(
+                        "id",
+                        "description",
+                        "direction",
+                        "path",
+                        "enabled",
+                        "transfer_mode",
+                        "snapshot",
+                        "job",
+                    ),
                 ),
             ),
             key="id",
@@ -1423,24 +1521,19 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "replication.query",
-                    params=[
-                        [],
-                        {
-                            "select": [
-                                "id",
-                                "name",
-                                "source_datasets",
-                                "target_dataset",
-                                "recursive",
-                                "enabled",
-                                "direction",
-                                "transport",
-                                "auto",
-                                "retention_policy",
-                                "job",
-                            ]
-                        },
-                    ],
+                    params=_only(
+                        "id",
+                        "name",
+                        "source_datasets",
+                        "target_dataset",
+                        "recursive",
+                        "enabled",
+                        "direction",
+                        "transport",
+                        "auto",
+                        "retention_policy",
+                        "job",
+                    ),
                 ),
             ),
             key="id",
@@ -1528,10 +1621,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "cronjob.query",
-                    params=[
-                        [],
-                        {"select": ["id", "description", "enabled", "schedule"]},
-                    ],
+                    params=_only("id", "description", "enabled", "schedule"),
                 ),
             ),
             key="id",
@@ -1559,7 +1649,25 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get Apps from TrueNAS."""
         self.ds["app"] = parse_api(
             data=self.ds["app"],
-            source=self._seen("app", "id", await self.api.query("app.query")),
+            source=self._seen(
+                "app",
+                "id",
+                await self.api.query(
+                    "app.query",
+                    params=_only(
+                        "id",
+                        "name",
+                        "human_version",
+                        "version",
+                        "latest_version",
+                        "custom_app",
+                        "upgrade_available",
+                        "image_updates_available",
+                        "portals",
+                        "state",
+                    ),
+                ),
+            ),
             key="id",
             vals=[
                 {"name": "id", "default": 0},
@@ -1588,8 +1696,23 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
             ensure_vals=[
                 {"name": "running", "type": "bool", "default": False},
+                {"name": "update_progress", "default": 0},
+                {"name": "update_jobid", "default": 0},
             ],
         )
 
         for uid, vals in self.ds["app"].items():
             self.ds["app"][uid]["running"] = vals["state"] == "RUNNING"
+
+        upgrades = {
+            vals["update_jobid"]: vals
+            for vals in self.ds["app"].values()
+            if vals["update_jobid"]
+        }
+        if not upgrades or not self.api.connected():
+            return
+
+        jobs = await self._active_jobs(list(upgrades), ("app.upgrade",))
+        if self.api.connected():
+            for job_id, vals in upgrades.items():
+                self._follow_job(vals, jobs.get(job_id))

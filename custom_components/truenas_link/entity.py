@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from logging import getLogger
+from time import monotonic
 from typing import Any
 
 from homeassistant.const import ATTR_ATTRIBUTION, CONF_HOST, CONF_NAME
@@ -20,11 +22,17 @@ from .api import TrueNASConnectionError, TrueNASRequestError
 from .const import (
     ATTRIBUTION,
     DOMAIN,
+    JOB_ACTIVE_STATES,
 )
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .helper import format_attribute
 
 _LOGGER = getLogger(__name__)
+
+# Seconds an action waits for its job, and between two looks at it. TrueNAS gives up on
+# a service after 120 seconds by default, so this has to be above that.
+JOB_TIMEOUT = 150
+JOB_LOOK_INTERVAL = 1
 
 
 # ---------------------------
@@ -94,6 +102,30 @@ def invalid_response_error(name: Any) -> HomeAssistantError:
         translation_domain=DOMAIN,
         translation_key="action_invalid_response",
         translation_placeholders={"name": str(name)},
+    )
+
+
+# ---------------------------
+#   action_rejected_error
+# ---------------------------
+def action_rejected_error(method: str, reason: Any) -> HomeAssistantError:
+    """Return the error for a method that TrueNAS refused, with its reason."""
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="action_rejected",
+        translation_placeholders={"method": method, "reason": str(reason)},
+    )
+
+
+# ---------------------------
+#   action_failed_error
+# ---------------------------
+def action_failed_error(method: str) -> HomeAssistantError:
+    """Return the error for a method that did not work, without a reason."""
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="action_failed",
+        translation_placeholders={"method": method},
     )
 
 
@@ -241,20 +273,39 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
                 translation_placeholders={"method": method},
             ) from err
         except TrueNASRequestError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="action_rejected",
-                translation_placeholders={"method": method, "reason": str(err)},
-            ) from err
+            raise action_rejected_error(method, err) from err
 
         if false_is_failure and result is False:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="action_failed",
-                translation_placeholders={"method": method},
-            )
+            raise action_failed_error(method)
 
         return result
+
+    async def _async_call_job(self, method: str, params: Any) -> None:
+        """Run an action's job on TrueNAS, and raise unless it reports success.
+
+        Other actions return when their job has started. This is for one that an
+        automation can count on: it returns when the job is over.
+        """
+        job_id = await self._async_call(method, params)
+        look = [
+            [["id", "=", job_id], ["method", "=", method]],
+            {"select": ["state", "result", "error"]},
+        ]
+        deadline = monotonic() + JOB_TIMEOUT
+        while True:
+            jobs = await self._async_call("core.get_jobs", look)
+            # No job at all: TrueNAS has started again since
+            job = jobs[0] if jobs else {}
+            if job.get("state") not in JOB_ACTIVE_STATES or monotonic() > deadline:
+                break
+
+            await asyncio.sleep(JOB_LOOK_INTERVAL)
+
+        if job.get("error"):
+            raise action_rejected_error(method, job["error"])
+
+        if job.get("state") != "SUCCESS" or job.get("result") is False:
+            raise action_failed_error(method)
 
     def __init__(
         self,

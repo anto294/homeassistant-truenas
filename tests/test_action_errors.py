@@ -135,18 +135,6 @@ def test_power_action_that_succeeds_with_null(method):
     asyncio.run(getattr(entity, method)())
 
 
-@pytest.mark.parametrize("method", ["stop", "restart", "reload"])
-def test_service_method_that_returns_false_fails(method):
-    """service.* returns false instead of raising if the operation fails."""
-    entity = _entity(binary_sensor.TrueNASServiceBinarySensor, SERVICE, False)
-
-    with pytest.raises(HomeAssistantError) as err:
-        asyncio.run(getattr(entity, method)())
-
-    assert err.value.translation_key == "action_failed"
-    entity.coordinator.async_refresh.assert_not_awaited()
-
-
 def test_cloudsync_abort_that_returns_false_fails():
     """cloudsync.abort returns false if it could not abort."""
     entity = _entity(sensor.TrueNASClousyncSensor, TASK, False)

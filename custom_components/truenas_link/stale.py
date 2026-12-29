@@ -44,11 +44,22 @@ def _description_of(coordinator: TrueNASCoordinator, entity: er.RegistryEntry) -
     return None
 
 
-def _dataset_of_absent_pool(coordinator: TrueNASCoordinator, suffix: str) -> bool:
-    """Return whether a registry-only dataset may belong to a pool not imported."""
-    return not any(
+def _in_one_of(suffix: str, pools: set[str]) -> bool:
+    """Return whether the end of a dataset's unique id can be in one of some pools."""
+    return any(
         suffix == slug or suffix.startswith(f"{slug}_")
-        for slug in map(slugify, map(str.lower, coordinator.pool_names))
+        for slug in map(slugify, map(str.lower, pools))
+    )
+
+
+def _dataset_of_absent_pool(coordinator: TrueNASCoordinator, suffix: str) -> bool:
+    """Return whether a registry-only dataset may belong to a pool not imported.
+
+    The names of two pools can start alike, such as tank and tank_backup. If one of
+    them is offline, the dataset may be its own, so it stays.
+    """
+    return _in_one_of(suffix, coordinator.offline_pools) or not _in_one_of(
+        suffix, coordinator.pool_names
     )
 
 
@@ -61,7 +72,7 @@ def async_remove_stale_entities(
 ) -> None:
     """Remove entities whose item has been gone for many successful polls.
 
-    Removing an entity loses its customizations, so this only counts sections
+    Dashboards and automations can use an entity, so this only counts sections
     that TrueNAS has just answered with a list that is not empty. It looks at the
     registry and not at the data: after a restart, an item deleted while Home
     Assistant was off is only there.
@@ -83,7 +94,7 @@ def async_remove_stale_entities(
         expected = {
             _unique_id(coordinator, description.key, item.get(reference))
             for uid, item in coordinator.ds[section].items()
-            if not coordinator.is_missing(section, uid)
+            if not coordinator.is_removable(section, uid)
         }
         if entity.unique_id in expected:
             continue

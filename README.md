@@ -176,14 +176,14 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 - Available updates are checked every 12 hours.
 - The connection logs in again about every 15 minutes, so a revoked API key is noticed.
 - New items, such as a new dataset or VM, get their entities on the next poll, without a reload.
-- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because a pool that is still importing or Docker restarting looks the same.
+- An item that is gone becomes unavailable at once, and its entity is removed after about an hour of successful polls without it. A failed query or an empty list never counts, because Docker restarting looks the same, and neither do the datasets of a pool that is offline.
 - If TrueNAS cannot be reached, entities become unavailable, the log says so once, and they recover on their own.
 
 ## Actions
 
 All actions target an entity of this integration, given as `target`, and need the Administrator access level. On a read-only entity, or on an entity the action is not meant for, they give an error and send nothing to TrueNAS. If the entity's entry is not loaded, for example because TrueNAS is unreachable at startup, the action does nothing and Home Assistant logs that the entity is not available.
 
-An action also gives an error if TrueNAS refuses it, cannot be reached, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it.
+An action also gives an error if TrueNAS refuses it, cannot be reached, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
 
 `vm_start`'s `overcommit` is the only parameter. The other actions take none.
 
@@ -291,6 +291,7 @@ The API methods used depend on the running release:
 | Containers | listed with VMs (`virt.instance.*`) | not available | `container.*` |
 | Dataset snapshot | `zfs.snapshot.create` | `pool.snapshot.create` | `pool.snapshot.create` |
 | Scrub actions | `pool.scrub.scrub` | `pool.scrub.scrub` | `zpool.scrub.run` |
+| Service actions | `service.start`, `stop`, `restart`, `reload` | `service.control` | `service.control` |
 
 API references: [all versions](https://api.truenas.com/), [25.10](https://api.truenas.com/v25.10/), [27.0](https://api.truenas.com/v27.0/).
 

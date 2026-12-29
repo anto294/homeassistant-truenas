@@ -88,7 +88,6 @@ BOOT = {
     "topology": {"data": [_disk(read=5)]},
     "free": 10,
     "allocated": 5,
-    "root_dataset": {},
 }
 
 
@@ -226,7 +225,6 @@ def test_last_scrub_entity_on_truenas_27(run_in_hass, scan, state):
                 "path": "/mnt/tank",
                 "status": "ONLINE",
                 "healthy": True,
-                "is_decrypted": True,
                 "autotrim": {"parsed": False},
                 "scan": scan,
                 "topology": {},
@@ -241,7 +239,7 @@ def test_last_scrub_entity_on_truenas_27(run_in_hass, scan, state):
 
 
 def test_boot_pool_query_failing_after_a_good_one_fails_nothing(connected_api):
-    """root_dataset is only there after an answer, so removing it may find nothing."""
+    """The poll goes on with the values from before."""
     coordinator = _coordinator(connected_api, _pool(_scan()))
     asyncio.run(coordinator.get_pool())
     query = coordinator.api.query

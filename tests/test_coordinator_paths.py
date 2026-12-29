@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
@@ -31,40 +32,108 @@ async def _setup(hass, server, version="25.10", **overrides):
     return entry, entry.runtime_data
 
 
-def test_system_update_is_followed_until_its_job_ends(run_in_hass):
-    """update.run returns a job, whose progress shows on the entity."""
+def _job(method, state="RUNNING", percent=0, **fields):
+    """Return a job as core.get_jobs does."""
+    return {
+        "id": 42,
+        "method": method,
+        "state": state,
+        "progress": {"percent": percent, "description": "", "extra": None},
+        "error": None,
+        **fields,
+    }
+
+
+async def _install(hass, entity_id):
+    """Install an update from its entity."""
+    await hass.services.async_call(
+        "update", "install", {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+def _progress(hass, entity_id):
+    """Return whether an update is in progress, and how far it is."""
+    attributes = hass.states.get(entity_id).attributes
+    return attributes["in_progress"], attributes["update_percentage"]
+
+
+@pytest.mark.parametrize(
+    ("version", "method"), [("25.04", "update.update"), ("27.0", "update.run")]
+)
+def test_system_update_is_followed_until_its_job_ends(run_in_hass, version, method):
+    """The method returns a job, whose progress shows on the entity."""
 
     async def scenario(hass, server):
-        _, coordinator = await _setup(hass, server)
+        _, coordinator = await _setup(hass, server, version)
+        coordinator.ds["system_info"]["update_version"] = "99.0"
         coordinator.ds["system_info"]["update_available"] = True
-        server.results["update.run"] = 42
-        server.results["core.get_jobs"] = [
-            {"id": 42, "state": "RUNNING", "progress": {"percent": 0}}
-        ]
+        server.results[method] = 42
+        # Another job holds the lock of updates, such as an automatic download
+        server.results["core.get_jobs"] = [_job(method, "WAITING")]
 
-        await hass.services.async_call(
-            "update", "install", {"entity_id": SYSTEM_UPDATE}, blocking=True
-        )
-        await hass.async_block_till_done()
+        await _install(hass, SYSTEM_UPDATE)
 
         # Home Assistant takes 0 for "no progress", so the entity starts from 1
-        info = coordinator.ds["system_info"]
-        assert info["update_jobid"] == 42
-        assert info["update_state"] == "RUNNING"
-        assert hass.states.get(SYSTEM_UPDATE).attributes["in_progress"] is not False
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 1)
+
+        server.results["core.get_jobs"] = [_job(method, percent=30)]
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 30)
+
+        server.results["core.get_jobs"] = [_job(method, "SUCCESS", 100)]
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [[], [_job("pool.scrub.scrub", percent=3)]],
+    ids=["no job", "another job with its id"],
+)
+def test_system_update_ends_with_the_reboot(run_in_hass, jobs, caplog):
+    """The job is gone then, as TrueNAS numbers its jobs from 1 again."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["update.run"] = 42
+        server.results["core.get_jobs"] = [_job("update.run", percent=95)]
+        await _install(hass, SYSTEM_UPDATE)
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 95)
+
+        server.results["system.info"]["version"] = "99.0"
+        server.results["core.get_jobs"] = jobs
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(SYSTEM_UPDATE).state == "off"
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+        assert "did not complete" not in caplog.text
+
+    run_in_hass(scenario)
+
+
+def test_failed_system_update_says_why_once(run_in_hass, caplog):
+    """The action has returned by then, so the log is the only place."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["update.run"] = 42
+        server.results["core.get_jobs"] = [_job("update.run")]
+        await _install(hass, SYSTEM_UPDATE)
 
         server.results["core.get_jobs"] = [
-            {"id": 42, "state": "RUNNING", "progress": {"percent": 30}}
+            _job("update.run", "FAILED", 40, error="[ENOSPC] no space left")
         ]
-        await _refresh(hass, coordinator)
-        assert info["update_progress"] == 30
+        for _ in range(3):
+            await _refresh(hass, coordinator)
 
-        server.results["core.get_jobs"] = [
-            {"id": 42, "state": "SUCCESS", "progress": {"percent": 100}}
-        ]
-        await _refresh(hass, coordinator)
-        assert info["update_jobid"] == 0
-        assert info["update_state"] == "unknown"
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+        assert hass.states.get(SYSTEM_UPDATE).state == "on"
+        assert caplog.text.count("[ENOSPC] no space left") == 1
 
     run_in_hass(scenario)
 
@@ -85,19 +154,76 @@ def test_lost_connection_while_following_a_job_fails_the_poll(run_in_hass):
     run_in_hass(scenario)
 
 
-def test_app_update_keeps_its_job_id(run_in_hass):
-    """app.upgrade returns a job id, which is kept on the app."""
+def test_app_can_be_upgraded_again(run_in_hass):
+    """The first upgrade is over when its job is, and does not block the next."""
 
     async def scenario(hass, server):
-        entry, _ = await _setup(hass, server)
-        server.results["app.upgrade"] = 55
+        _, coordinator = await _setup(hass, server, "27.0")
+        plex = server.results["app.query"][0]
+        server.results["app.upgrade"] = 42
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=20)]
 
-        await hass.services.async_call(
-            "update", "install", {"entity_id": PLEX_UPDATE}, blocking=True
-        )
-        await hass.async_block_till_done()
+        await _install(hass, PLEX_UPDATE)
 
-        assert entry.runtime_data.ds["app"]["plex"]["update_jobid"] == 55
+        assert _progress(hass, PLEX_UPDATE) == (True, 20)
+        # Only the app that is being upgraded
+        assert _progress(hass, "update.truenas_apps_custom_app") == (False, None)
+        # Home Assistant refuses a second one meanwhile
+        with pytest.raises(HomeAssistantError, match="already in progress"):
+            await _install(hass, PLEX_UPDATE)
+
+        plex.update(version="1.0.1", latest_version=None, upgrade_available=False)
+        server.results["core.get_jobs"] = [_job("app.upgrade", "SUCCESS", 100)]
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(PLEX_UPDATE).state == "off"
+        assert _progress(hass, PLEX_UPDATE) == (False, None)
+
+        plex.update(latest_version="1.0.2", upgrade_available=True)
+        await _refresh(hass, coordinator)
+        server.results["app.upgrade"] = 43
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=5, id=43)]
+        await _install(hass, PLEX_UPDATE)
+
+        assert _progress(hass, PLEX_UPDATE) == (True, 5)
+
+    run_in_hass(scenario)
+
+
+def test_jobs_are_only_read_during_an_update(run_in_hass):
+    """Polls stay as light as they were."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+
+        await _refresh(hass, coordinator)
+
+        methods = [request["method"] for request in server.sockets[-1].requests]
+        assert "app.query" in methods
+        assert "core.get_jobs" not in methods
+
+    run_in_hass(scenario)
+
+
+def test_lost_connection_keeps_following_an_app_upgrade(run_in_hass):
+    """A poll that fails says nothing about the job."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["app.upgrade"] = 42
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=20)]
+        await _install(hass, PLEX_UPDATE)
+
+        server.unanswered = {"core.get_jobs"}
+        await _refresh(hass, coordinator)
+
+        assert not coordinator.last_update_success
+        assert coordinator.ds["app"]["plex"]["update_jobid"] == 42
+
+        server.unanswered = set()
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, PLEX_UPDATE) == (True, 20)
 
     run_in_hass(scenario)
 
@@ -147,6 +273,61 @@ def test_update_check_on_25_04(run_in_hass):
         info = entry.runtime_data.ds["system_info"]
         assert info["update_available"] is True
         assert info["update_version"] == "25.04.3"
+
+    run_in_hass(scenario)
+
+
+def test_instance_without_a_memory_limit_on_25_04(run_in_hass):
+    """Its memory is null, which is unknown and not an error."""
+
+    async def scenario(hass, server):
+        entry, coordinator = await _setup(hass, server, "25.04")
+
+        assert entry.state is ConfigEntryState.LOADED
+        assert coordinator.ds["vm"]["alpine"]["memory"] is None
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
+        state = hass.states.get("binary_sensor.truenas_vms_alpine")
+        assert state.state == "off"
+        assert state.attributes["Memory"] is None
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    "checksum",
+    [
+        {"parsed": True, "rawvalue": "on", "value": "ON"},
+        # 27.0 parses it as a yes or no, which leaves nothing for an algorithm
+        {"parsed": None, "rawvalue": "sha256", "value": "SHA256"},
+    ],
+    ids=["on", "sha256"],
+)
+def test_dataset_checksum_is_readable(run_in_hass, checksum):
+    """The attribute is what ZFS says."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["pool.dataset.query"][0]["checksum"] = checksum
+        await async_add_entry(hass)
+
+        attributes = hass.states.get("sensor.truenas_datasets_tank").attributes
+        assert attributes["Checksum"] == checksum["rawvalue"]
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(("version", "shown"), [("25.04", True), ("27.0", False)])
+def test_smart_setting_of_a_disk_only_shows_where_it_exists(
+    run_in_hass, version, shown
+):
+    """25.10 removed it, and "off" would be an answer that TrueNAS did not give."""
+
+    async def scenario(hass, server):
+        await _setup(hass, server, version)
+
+        attributes = hass.states.get("sensor.truenas_disks_sda").attributes
+        assert attributes.get("Togglesmart") is (True if shown else None)
+        assert ("Togglesmart" in attributes) is shown
 
     run_in_hass(scenario)
 

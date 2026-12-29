@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import pytest
 
+from custom_components.truenas_link import entity
 from custom_components.truenas_link.const import DOMAIN
 
 from .conftest import async_add_entry
@@ -156,29 +159,140 @@ def test_container_actions_on_27_0(run_in_hass):
     run_in_hass(scenario)
 
 
-@pytest.mark.parametrize("version", ["25.04", "25.10", "27.0"])
+SERVICE_ACTIONS = [
+    ("service_start", "START", SSH, "ssh", "STOPPED"),
+    ("service_stop", "STOP", CIFS, "cifs", "RUNNING"),
+    ("service_restart", "RESTART", CIFS, "cifs", "RUNNING"),
+    ("service_reload", "RELOAD", CIFS, "cifs", "RUNNING"),
+]
+
+
 @pytest.mark.parametrize(
-    ("action", "method", "entity_id", "state"),
-    [
-        ("service_start", "service.start", SSH, "STOPPED"),
-        ("service_stop", "service.stop", CIFS, "RUNNING"),
-        ("service_restart", "service.restart", CIFS, "RUNNING"),
-        ("service_reload", "service.reload", CIFS, "RUNNING"),
-    ],
+    ("action", "verb", "entity_id", "service", "state"), SERVICE_ACTIONS
 )
-def test_service_actions(run_in_hass, version, action, method, entity_id, state):
-    """Each action reaches its method, and a false answer is an error."""
+def test_service_actions_on_25_04(run_in_hass, action, verb, entity_id, service, state):
+    """Each has a method, which answers when it is done, with false if it failed."""
 
     async def scenario(hass, server):
-        _, sent = await _setup(hass, server, version)
+        method = f"service.{verb.lower()}"
+        _, sent = await _setup(hass, server, "25.04")
         server.results["service.get_instance"] = {"state": state}
         server.results[method] = True
 
         await _call(hass, action, entity_id)
-        assert len(sent(method)) == 1
+        assert sent(method) == [[service]]
 
         server.results[method] = False
         await _failed(hass, action, entity_id, "action_failed")
+        assert sent("service.control") == []
+
+    run_in_hass(scenario)
+
+
+def _control_job(state="SUCCESS", result=True, error=None):
+    """Return the job of service.control."""
+    return {
+        "id": 42,
+        "method": "service.control",
+        "state": state,
+        "result": result,
+        "error": error,
+    }
+
+
+@pytest.mark.parametrize("version", ["25.10", "27.0"])
+@pytest.mark.parametrize(
+    ("action", "verb", "entity_id", "service", "state"), SERVICE_ACTIONS
+)
+def test_service_actions_since_25_10(
+    run_in_hass, version, action, verb, entity_id, service, state
+):
+    """One method does all, and the older ones are no longer part of the API."""
+
+    async def scenario(hass, server):
+        _, sent = await _setup(hass, server, version)
+        server.results["service.get_instance"] = {"state": state}
+        server.results["service.control"] = 42
+        server.results["core.get_jobs"] = [_control_job()]
+
+        await _call(hass, action, entity_id)
+
+        assert sent("service.control") == [[verb, service]]
+        assert sent(f"service.{verb.lower()}") == []
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("jobs", "key"),
+    [
+        ([_control_job(result=False)], "action_failed"),
+        ([_control_job("FAILED", None, "[EFAULT] broken")], "action_rejected"),
+        ([_control_job("ABORTED", None)], "action_failed"),
+        # TrueNAS started again meanwhile, and another job has the id
+        ([], "action_failed"),
+        ([{**_control_job(), "method": "pool.scrub.scrub"}], "action_failed"),
+    ],
+    ids=["false", "error", "aborted", "no job", "another job"],
+)
+def test_service_action_that_fails(run_in_hass, jobs, key):
+    """The action fails too, with the reason if TrueNAS gives one."""
+
+    async def scenario(hass, server):
+        await _setup(hass, server, "27.0")
+        server.results["service.get_instance"] = {"state": "RUNNING"}
+        server.results["service.control"] = 42
+        server.results["core.get_jobs"] = jobs
+
+        with pytest.raises(HomeAssistantError) as err:
+            await _call(hass, "service_restart", CIFS)
+
+        assert err.value.translation_key == key
+        assert err.value.translation_placeholders["method"] == "service.control"
+        if key == "action_rejected":
+            assert err.value.translation_placeholders["reason"] == "[EFAULT] broken"
+
+    run_in_hass(scenario)
+
+
+def test_service_action_waits_until_the_service_is_done(run_in_hass, monkeypatch):
+    """The next step of an automation can count on it, and polls go on meanwhile."""
+    monkeypatch.setattr(entity, "JOB_LOOK_INTERVAL", 0.01)
+
+    async def scenario(hass, server):
+        entry, sent = await _setup(hass, server, "27.0")
+        server.results["service.get_instance"] = {"state": "RUNNING"}
+        server.results["service.control"] = 42
+        server.results["core.get_jobs"] = [_control_job("WAITING", None)]
+
+        action = hass.async_create_task(_call(hass, "service_restart", CIFS))
+        while len(sent("core.get_jobs")) < 2:
+            await asyncio.sleep(0)
+
+        server.results["core.get_jobs"] = [_control_job("RUNNING", None)]
+        await entry.runtime_data.async_refresh()
+        assert entry.runtime_data.last_update_success
+        assert not action.done()
+
+        server.results["core.get_jobs"] = [_control_job()]
+        await action
+
+    run_in_hass(scenario)
+
+
+def test_service_action_does_not_wait_forever(run_in_hass, monkeypatch):
+    """TrueNAS gives up on a service long before that."""
+    assert entity.JOB_TIMEOUT > 120
+    monkeypatch.setattr(entity, "JOB_TIMEOUT", 0.02)
+    monkeypatch.setattr(entity, "JOB_LOOK_INTERVAL", 0.01)
+
+    async def scenario(hass, server):
+        await _setup(hass, server, "27.0")
+        server.results["service.get_instance"] = {"state": "RUNNING"}
+        server.results["service.control"] = 42
+        server.results["core.get_jobs"] = [_control_job("RUNNING", None)]
+
+        await _failed(hass, "service_restart", CIFS, "action_failed")
 
     run_in_hass(scenario)
 
@@ -200,7 +314,7 @@ def test_service_action_that_does_not_apply(run_in_hass, action, state):
         server.results["service.get_instance"] = {"state": state}
 
         await _refused(hass, action, CIFS)
-        assert sent(f"service.{action.split('_')[1]}") == []
+        assert sent("service.control") == []
 
     run_in_hass(scenario)
 
@@ -213,7 +327,7 @@ def test_service_state_that_cannot_be_read(run_in_hass):
         server.results["service.get_instance"] = {}
 
         await _failed(hass, "service_stop", CIFS, "action_invalid_response")
-        assert sent("service.stop") == []
+        assert sent("service.control") == []
 
     run_in_hass(scenario)
 

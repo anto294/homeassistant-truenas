@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.const import STATE_UNKNOWN
 
 from homeassistant.helpers import entity_registry as er
+import pytest
 
 from .conftest import async_add_entry
 from .sample_data import answers
@@ -18,6 +19,7 @@ RX = "sensor.truenas_system_eno1_rx"
 UPTIME = "sensor.truenas_system_uptime"
 DISK = "sensor.truenas_disks_sda"
 OTHER_DISK = "sensor.truenas_disks_nvme0n1"
+POOL_FREE = "sensor.truenas_system_tank_free"
 GRAPHS = "reporting.netdata_get_data"
 FROM_GRAPHS = (CPU_TEMPERATURE, CPU_USAGE, LOAD, ARC, MEMORY, RX)
 
@@ -136,6 +138,29 @@ def test_failed_graphs_keep_the_last_values(run_in_hass):
     run_in_hass(scenario)
 
 
+def test_refused_graphs_get_another_try_after_a_reconnection(run_in_hass):
+    """TrueNAS may refuse them while it boots, and that must not last."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        entry = await _add_entry(hass)
+        server.errors[GRAPHS] = "not ready"
+        await _refresh(hass, entry)
+        del server.errors[GRAPHS]
+        _with_mean(server, 7)
+
+        # Same connection: a graph that TrueNAS refuses is not asked for again
+        await _refresh(hass, entry)
+        assert _state(hass, CPU_USAGE) == "2.5"
+
+        await entry.runtime_data.api.disconnect()
+        await _refresh(hass, entry)
+
+        assert _state(hass, CPU_USAGE) == "7"
+
+    run_in_hass(scenario)
+
+
 def test_virtual_truenas_keeps_its_cpu_temperature_sensor_unknown(run_in_hass):
     """It is never asked for, so it would otherwise not exist after this change."""
 
@@ -221,5 +246,73 @@ def test_uptime_without_a_reading_is_unknown(run_in_hass):
         await _add_entry(hass)
 
         assert _state(hass, UPTIME) == STATE_UNKNOWN
+
+    run_in_hass(scenario)
+
+
+def _offline(pool):
+    """Return a pool as TrueNAS reports it when it is not imported."""
+    return {
+        **pool,
+        "status": "OFFLINE",
+        "healthy": False,
+        "scan": None,
+        "topology": None,
+        "size": None,
+        "allocated": None,
+        "free": None,
+    }
+
+
+@pytest.mark.parametrize("from_the_start", [True, False])
+def test_offline_pool_has_unknown_values(run_in_hass, from_the_start):
+    """It is neither full nor free of errors, and its values come back with it."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        online = dict(server.results)
+        offline = {
+            **online,
+            "pool.query": [_offline(online["pool.query"][0])],
+            "pool.dataset.query": [],
+        }
+        if from_the_start:
+            server.results = offline
+
+        entry = await _add_entry(hass)
+        server.results = offline
+        await _refresh(hass, entry)
+
+        assert _state(hass, POOL_FREE) == STATE_UNKNOWN
+        healthy = hass.states.get("binary_sensor.truenas_system_tank_healthy")
+        assert healthy.state == "off"
+        assert healthy.attributes["Available"] is None
+        assert healthy.attributes["Total"] is None
+        errors = hass.states.get("sensor.truenas_system_tank_errors")
+        assert errors.state == STATE_UNKNOWN
+        assert errors.attributes["Read errors"] is None
+
+        server.results = online
+        await _refresh(hass, entry)
+
+        assert _state(hass, POOL_FREE) == "1000.0"
+        assert _state(hass, "sensor.truenas_system_tank_errors") == "0"
+        assert entry.runtime_data.ds["pool"]["1234567890"]["usage"] == 0
+
+    run_in_hass(scenario)
+
+
+def test_boot_pool_without_sizes_is_unknown(run_in_hass):
+    """TrueNAS may have no sizes for it, which must not fail the poll."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["boot.get_state"].update(allocated=None, free=None)
+
+        entry = await _add_entry(hass)
+
+        assert entry.runtime_data.last_update_success
+        assert _state(hass, "sensor.truenas_system_boot_pool_free") == STATE_UNKNOWN
+        assert _state(hass, POOL_FREE) == "1000.0"
 
     run_in_hass(scenario)

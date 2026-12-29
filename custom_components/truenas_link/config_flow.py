@@ -66,6 +66,22 @@ def _field_of(errorcode: str) -> str:
     return CONF_API_KEY if errorcode in ("invalid_key", ERROR_NO_ACCESS) else CONF_HOST
 
 
+def _as_entered(user_input: Mapping[str, Any]) -> dict[str, Any]:
+    """Return what a form got, without what pasting adds to an address or a key.
+
+    The address of the web interface, such as https://truenas.lan/ui/dashboard, is what
+    people have at hand. As a host, it would be looked up under the name "https".
+    """
+    entered = {
+        key: value.strip() if isinstance(value, str) else value
+        for key, value in user_input.items()
+    }
+    if "://" in (host := entered.get(CONF_HOST, "")):
+        entered[CONF_HOST] = host.split("://", 1)[1].split("/", 1)[0]
+
+    return entered
+
+
 def _host_without_port(host: str) -> str:
     """Return a host as a system announces it, which is without its port."""
     return host.rsplit(":", 1)[0]
@@ -258,7 +274,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
-            truenas_config.update(user_input)
+            truenas_config.update(_as_entered(user_input))
 
             # Test connection
             errorcode = await self._async_connection_error(
@@ -307,7 +323,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             # Only this submission counts: a key that was typed before an error
             # and then cleared must not come back
-            self.truenas_config = dict(user_input)
+            self.truenas_config = _as_entered(user_input)
             if not self.truenas_config.get(CONF_API_KEY):
                 self.truenas_config.pop(CONF_API_KEY, None)
 
@@ -356,6 +372,7 @@ class TrueNASConfigFlow(ConfigFlow, domain=DOMAIN):
         errors = {}
 
         if user_input is not None:
+            user_input = _as_entered(user_input)
             errorcode = await self._async_connection_error(
                 reauth_entry.data[CONF_HOST],
                 user_input[CONF_API_KEY],

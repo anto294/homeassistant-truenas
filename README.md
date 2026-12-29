@@ -97,7 +97,7 @@ Check the [changelog](CHANGELOG.md) first, as it says what to look at before you
 
    | Field | Description |
    |---|---|
-   | Host | Hostname or IP address |
+   | Host | Hostname or IP address, with the port if it is not 443. The address of the TrueNAS web interface, copied from the browser, works too |
    | API key | The key created in step 1 |
    | Access level | **Read-only** (default) or **Administrator** (see [Access level](#access-level)) |
    | Verify SSL | On by default. Turn off if TrueNAS uses a self-signed certificate |

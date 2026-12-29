@@ -11,6 +11,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - When you add or reconfigure a system, an error about the API key shows under the API key,
   no longer under the host.
+- The host can be the address of the web interface as copied from the browser, such as
+  `https://truenas.lan/ui/`. It gave "Unknown hostname". Spaces around the host or the API
+  key are ignored too.
 
 ### Fixed
 

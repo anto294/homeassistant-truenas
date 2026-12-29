@@ -54,6 +54,64 @@ def test_reconfigure_reloads_the_entry_once(run_in_hass):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    ("entered", "host"),
+    [
+        ("nas", "nas"),
+        ("nas:8443", "nas:8443"),
+        (" nas ", "nas"),
+        ("https://nas", "nas"),
+        ("https://nas/", "nas"),
+        ("https://nas:8443/ui/dashboard", "nas:8443"),
+        ("http://192.168.1.10/ui/signin", "192.168.1.10"),
+        ("https://[fd00::10]:8443/", "[fd00::10]:8443"),
+        # Not from a browser, so it may be meant: a reverse proxy can have paths
+        ("proxy.lan/nas", "proxy.lan/nas"),
+    ],
+)
+def test_address_and_key_can_be_pasted(run_in_hass, entered, host):
+    """In every form, the entry gets what can be connected to."""
+
+    async def scenario(hass, server):
+        entry = await async_add_entry(hass, host=entered, api_key=" good\n")
+        assert dict(entry.data) == {
+            "host": host,
+            "api_key": "good",
+            "verify_ssl": False,
+        }
+        assert server.urls[-1] == f"wss://{host}/api/current"
+
+        flow = await _reconfigure_flow(hass, entry)
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"],
+            {"host": entered, "api_key": "good ", "verify_ssl": True},
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reconfigure_successful"
+        assert dict(entry.data) == {
+            "host": host,
+            "api_key": "good",
+            "verify_ssl": True,
+        }
+
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_REAUTH,
+                "entry_id": entry.entry_id,
+            },
+            data=entry.data,
+        )
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"api_key": "\tgood"}
+        )
+        await hass.async_block_till_done()
+        assert result["reason"] == "reauth_successful"
+        assert entry.data["api_key"] == "good"
+
+    run_in_hass(scenario)
+
+
 def test_key_that_may_not_read_the_system_is_refused_by_the_form(run_in_hass):
     """A user's role can allow the login but not system.info. Nothing would work."""
 

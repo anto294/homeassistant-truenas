@@ -7,7 +7,7 @@ import logging
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
 
-from custom_components.truenas_link import async_remove_config_entry_device
+from custom_components.truenas_link import async_remove_config_entry_device, stale
 from custom_components.truenas_link.const import DOMAIN, STALE_AFTER_POLLS
 
 from .conftest import async_add_entry
@@ -203,6 +203,32 @@ def test_deleted_item_goes_unavailable_then_is_removed(run_in_hass):
         assert hass.states.get(MEDIA) is None
         assert _registered(hass, MEDIA) is None
         assert "tank/Media Files" not in coordinator.ds["dataset"]
+
+    run_in_hass(scenario)
+
+
+def test_work_of_a_poll_does_not_grow_with_the_square_of_the_items(
+    run_in_hass, monkeypatch
+):
+    """With hundreds of datasets, it kept Home Assistant from doing anything else."""
+    count = 60
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server)
+        server.results["pool.dataset.query"] += [
+            _dataset(f"tank/layer{number}", number) for number in range(count)
+        ]
+        await _poll(hass, coordinator)
+
+        calls = []
+        unique_id = stale._unique_id
+        monkeypatch.setattr(
+            stale, "_unique_id", lambda *args: calls.append(args) or unique_id(*args)
+        )
+        await _poll(hass, coordinator)
+
+        # One for each dataset, and some for the other items
+        assert count < len(calls) < 2 * count
 
     run_in_hass(scenario)
 

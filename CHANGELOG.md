@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- On a system with hundreds of datasets, Home Assistant stopped for a moment at every
+  poll, because the work to find removed items grew with the square of their number. With
+  600 datasets it was two seconds a minute on a fast computer, and is now a few
+  milliseconds.
+
 ## [2.3.0b2] - 2026-12-29
 
 This beta also contains everything in 2.3.0b1, and replaces that pre-release. None of its

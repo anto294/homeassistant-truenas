@@ -317,7 +317,6 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
         super().__init__(coordinator)
         self.entity_description = entity_description
         self._inst = coordinator.config_entry.options[CONF_NAME]
-        self._config_entry = self.coordinator.config_entry
         self._uid = uid
         if self._uid:
             self._data: dict[str, Any] = coordinator.data[

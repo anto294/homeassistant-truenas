@@ -21,8 +21,6 @@ from .update_types import SENSOR_TYPES
 # this keeps a second action from passing the same check halfway through.
 PARALLEL_UPDATES = 1
 
-DEVICE_UPDATE = "device_update"
-
 
 # ---------------------------
 #   async_setup_entry
@@ -95,7 +93,6 @@ class TrueNASUpdateEntity(TrueNASEntity, UpdateEntity):
 class TrueNASUpdate(TrueNASUpdateEntity):
     """Define an TrueNAS Update Sensor."""
 
-    TYPE = DEVICE_UPDATE
     _attr_device_class = UpdateDeviceClass.FIRMWARE
 
     def __init__(
@@ -118,9 +115,6 @@ class TrueNASUpdate(TrueNASUpdateEntity):
         """Latest version available for install."""
         return str(self._data["update_version"])
 
-    async def options_updated(self) -> None:
-        """No action needed."""
-
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
@@ -140,8 +134,6 @@ class TrueNASUpdate(TrueNASUpdateEntity):
 # ---------------------------
 class TrueNASAppUpdate(TrueNASUpdateEntity):
     """Define an TrueNAS App Update Sensor."""
-
-    TYPE = DEVICE_UPDATE
 
     @property
     def installed_version(self) -> str:

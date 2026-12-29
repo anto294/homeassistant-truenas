@@ -288,22 +288,30 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
 
         return result
 
-    async def _async_call_job(self, method: str, params: Any) -> None:
+    async def _async_call_job(
+        self, method: str, params: Any, *, until_started: bool = False
+    ) -> None:
         """Run an action's job on TrueNAS, and raise unless it reports success.
 
         Other actions return when their job has started. This is for one that an
-        automation can count on: it returns when the job is over.
+        automation can count on: it returns when the job is over. until_started is
+        for a job that lasts as long as the work it starts, such as a scrub: it
+        returns when the job reports progress, and raises if it ends without any.
         """
         job_id = await self._async_call(method, params)
         look = [
             [["id", "=", job_id], ["method", "=", method]],
-            {"select": ["state", "result", "error"]},
+            {"select": ["state", "result", "error", "progress"]},
         ]
         deadline = monotonic() + JOB_TIMEOUT
         while True:
             jobs = await self._async_call("core.get_jobs", look)
             # No job at all: TrueNAS has started again since
             job = jobs[0] if jobs else {}
+            started = bool((job.get("progress") or {}).get("description"))
+            if until_started and started and job.get("state") == "RUNNING":
+                return
+
             if job.get("state") not in JOB_ACTIVE_STATES or monotonic() > deadline:
                 break
 
@@ -313,6 +321,9 @@ class TrueNASEntity(CoordinatorEntity[TrueNASCoordinator], Entity):
             raise action_rejected_error(method, job["error"])
 
         if job.get("state") != "SUCCESS" or job.get("result") is False:
+            raise action_failed_error(method)
+
+        if until_started and not started:
             raise action_failed_error(method)
 
     def __init__(

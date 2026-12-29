@@ -186,7 +186,7 @@ All actions target an entity of this integration, given as `target`, and need th
 
 **On an unavailable entity, Home Assistant skips an action without an error**, and only logs a warning. That is the case while TrueNAS cannot be reached, or while its entry is not loaded. If it matters that the action runs, wait for the entity first, as the example for a UPS below does.
 
-An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
+An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except two kinds: the service actions wait until the service is done, and the scrub actions until the scrub has started, paused or stopped.
 
 `vm_start`'s `overcommit` is the only parameter. The other actions take none.
 

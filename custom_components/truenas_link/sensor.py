@@ -139,7 +139,9 @@ class TrueNASPoolScanSensor(TrueNASSensor):
             method = "pool.scrub.scrub"
             params = [name, legacy_action]
 
-        await self._async_call(method, params)
+        # The job that starts a scrub lasts as long as the scrub. TrueNAS ends it without
+        # an error if it did not start any, such as with ten others running on 27.0.
+        await self._async_call_job(method, params, until_started=action == "START")
         await self.coordinator.async_refresh()
 
     async def start(self) -> None:

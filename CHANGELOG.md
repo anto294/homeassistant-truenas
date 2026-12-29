@@ -7,6 +7,13 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- The scrub actions reported success even if TrueNAS could not do it, for example because
+  the scrub had been paused on TrueNAS itself. They now wait until TrueNAS has done it, and
+  fail with its reason. The pool scan sensor also showed the old state for up to a minute
+  after a pause or a stop, so that resuming the scrub right away was refused.
+
 ## [2.3.0b3] - 2026-12-29
 
 This beta also contains everything in 2.3.0b1 and 2.3.0b2, and replaces them. None of its

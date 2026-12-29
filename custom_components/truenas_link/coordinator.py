@@ -1526,16 +1526,18 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["vm"].items():
+        # Only what was in the answer. One that is gone has nothing new to convert, and
+        # one that is left from before an upgrade from 25.04 does not have these fields.
+        for uid in self.present["vm"]:
             vm = self.ds["vm"][uid]
             vm["id"] = uid
             vm["type"] = "VM"
             # Only an instance of 25.04 has one, so nothing to keep after an upgrade
             vm.pop("image", None)
-            vm["cpu"] = vals["vcpus"] * vals["cores"] * vals["threads"]
+            vm["cpu"] = vm["vcpus"] * vm["cores"] * vm["threads"]
             # vm.query reports memory in MiB, the sensor exposes GiB
-            vm["memory"] = round(vals["memory"] / 1024, 1)
-            vm["running"] = vals["status"] == "RUNNING"
+            vm["memory"] = round(vm["memory"] / 1024, 1)
+            vm["running"] = vm["status"] == "RUNNING"
 
     # ---------------------------
     #   _get_vm_virt
@@ -1583,13 +1585,14 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["vm"].items():
+        # Only what was in the answer, as one that is gone has nothing new to convert
+        for uid in self.present["vm"]:
+            vm = self.ds["vm"][uid]
             # In bytes. null is an instance without a limit, as new ones are.
-            if vals["memory"] is not None:
-                self.ds["vm"][uid]["memory"] = round(
-                    vals["memory"] / 1024 / 1024 / 1024
-                )
-            self.ds["vm"][uid]["running"] = vals["status"] == "RUNNING"
+            if vm["memory"] is not None:
+                vm["memory"] = round(vm["memory"] / 1024 / 1024 / 1024)
+
+            vm["running"] = vm["status"] == "RUNNING"
 
     # ---------------------------
     #   get_container
@@ -1646,13 +1649,15 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        for uid, vals in self.ds["container"].items():
+        # Only what was in the answer, as one that is gone has nothing new to convert
+        for uid in self.present["container"]:
             container = self.ds["container"][uid]
             container["id"] = uid
             # Memory limit in MiB, null means no limit (host memory is shared)
-            if isinstance(vals["memory"], int):
-                container["memory"] = round(vals["memory"] / 1024, 1)
-            container["running"] = vals["status"] == "RUNNING"
+            if container["memory"] is not None:
+                container["memory"] = round(container["memory"] / 1024, 1)
+
+            container["running"] = container["status"] == "RUNNING"
 
     # ---------------------------
     #   get_cloudsync

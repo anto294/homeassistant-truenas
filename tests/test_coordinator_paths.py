@@ -12,6 +12,7 @@ import pytest
 
 from custom_components.truenas_link import async_remove_config_entry_device
 from custom_components.truenas_link.const import DOMAIN
+from custom_components.truenas_link.coordinator import OUTDATED_AFTER_POLLS
 
 from .conftest import async_add_entry
 from .sample_data import answers
@@ -255,6 +256,66 @@ def test_update_status_on_25_10(run_in_hass, status, available):
         entry = await async_add_entry(hass)
 
         assert entry.runtime_data.ds["system_info"]["update_available"] is available
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("25.04", "25.10"), ("25.04", "27.0"), ("25.10", "27.0"), ("27.0", "25.10")],
+)
+def test_upgrade_in_place_ends_like_a_new_entry(run_in_hass, before, after):
+    """Without a reload. What only the old release listed must not disturb the new one."""
+
+    def states(hass):
+        return {
+            s.entity_id: s.state
+            for s in hass.states.async_all()
+            if s.state != "unavailable" and "uptime" not in s.entity_id
+        }
+
+    async def scenario(hass, server):
+        server.results = answers(after)
+        entry = await async_add_entry(hass)
+        fresh = states(hass)
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+
+        server.results = answers(before)
+        entry = await async_add_entry(hass)
+        server.results = answers(after)
+        coordinator = entry.runtime_data
+        coordinator.last_updatecheck_update = datetime(1970, 1, 1)
+        for _ in range(OUTDATED_AFTER_POLLS + 1):
+            await coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert states(hass) == fresh
+        if before == "25.04":
+            # A container there, which vm.query does not know
+            alpine = hass.states.get("binary_sensor.truenas_vms_alpine")
+            assert alpine.state == "unavailable"
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("version", ["25.04", "25.10"])
+def test_vm_that_is_gone_keeps_its_last_values(run_in_hass, version):
+    """Its memory was converted again at every poll, down to 0 in the diagnostics."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        coordinator = (await async_add_entry(hass)).runtime_data
+        method = "virt.instance.query" if version == "25.04" else "vm.query"
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
+
+        server.results[method] = [
+            vm for vm in server.results[method] if vm["name"] != "win11"
+        ]
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
 
     run_in_hass(scenario)
 

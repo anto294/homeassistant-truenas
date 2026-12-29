@@ -26,6 +26,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   after TrueNAS starts, it lists no apps, and they were shown as still running. So was a
   pool as healthy after the only data pool had been exported. Their entities are still not
   removed for that.
+- After an upgrade of TrueNAS from 25.04, the VMs stayed as they were until Home Assistant
+  was restarted, and new ones did not appear, if 25.04 had an instance that the new
+  release does not list as a VM, such as a container.
 - On a system with hundreds of datasets, Home Assistant stopped for a moment at every
   poll, because the work to find removed items grew with the square of their number. With
   600 datasets it was two seconds a minute on a fast computer, and is now a few

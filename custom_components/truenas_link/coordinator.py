@@ -74,7 +74,7 @@ def _only(*fields: str) -> list[Any]:
     """Return the parameters of a query for some fields of every item.
 
     The others stay on TrueNAS: they can hold secrets, such as the password of a VM's
-    display, the environment of a container or the notes of an app.
+    display, the environment of a container or the notes of an app, or be large.
     """
     return [[], {"select": list(fields)}]
 
@@ -1129,7 +1129,34 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.ds["dataset"] = parse_api(
             data=self.ds["dataset"],
             source=self._seen(
-                "dataset", "id", await self.api.query("pool.dataset.query")
+                "dataset",
+                "id",
+                # Without this, a dataset also holds all those below it
+                await self.api.query(
+                    "pool.dataset.query",
+                    params=_only(
+                        "id",
+                        "type",
+                        "name",
+                        "pool",
+                        "mountpoint",
+                        "deduplication",
+                        "atime",
+                        "casesensitivity",
+                        "checksum",
+                        "exec",
+                        "sync",
+                        "compression",
+                        "compressratio",
+                        "quota",
+                        "copies",
+                        "readonly",
+                        "recordsize",
+                        "encryption_algorithm",
+                        "used",
+                        "available",
+                    ),
+                ),
             ),
             key="id",
             vals=[

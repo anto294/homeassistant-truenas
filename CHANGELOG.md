@@ -20,6 +20,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   four digits. Every write to a pool changed them on all its datasets, so Home Assistant
   stored each of them again every minute: on a system with 29 datasets that was 24 of 47
   entities per poll, for a number that the free space sensor of the pool has already.
+- Datasets are asked for without what is not used, above all without the datasets below
+  each one, which TrueNAS lists again inside it. With many hundreds of datasets the
+  answer could come close to the 16 MB that the integration accepts.
 
 ### Fixed
 

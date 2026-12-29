@@ -20,6 +20,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   set off an automation for a system that runs out of memory. For the seconds while it was
   off, TrueNAS reports 0 as the available memory. These no longer count, nor do they for
   the ARC size.
+- The diagnostics no longer contain the address of TrueNAS, which was left in the web page
+  of each app.
 
 ## [2.3.0b3] - 2026-12-29
 

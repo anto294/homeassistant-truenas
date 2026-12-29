@@ -906,7 +906,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "path", "default": "unknown"},
                 {"name": "status", "default": "unknown"},
                 {"name": "healthy", "type": "bool", "default": False},
-                {"name": "is_decrypted", "type": "bool", "default": False},
                 {
                     "name": "autotrim",
                     "source": "autotrim/parsed",
@@ -960,7 +959,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "path", "default": "unknown"},
                 {"name": "status", "default": "unknown"},
                 {"name": "healthy", "type": "bool", "default": False},
-                {"name": "is_decrypted", "type": "bool", "default": False},
                 {
                     "name": "autotrim",
                     "source": "autotrim/parsed",
@@ -1168,6 +1166,14 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get disks from TrueNAS."""
         disks = await self.api.query("disk.query")
         self._async_follow_new_identifiers(disks)
+        only_on_25_04 = [{"name": "togglesmart", "type": "bool", "default": False}]
+        if self.version_at_least(25, 10):
+            # Nothing to read, as a default would show as the setting, and nothing to
+            # keep from before an upgrade
+            only_on_25_04 = []
+            for disk in self.ds["disk"].values():
+                disk.pop("togglesmart", None)
+
         self.ds["disk"] = parse_api(
             data=self.ds["disk"],
             source=self._seen("disk", "identifier", disks),
@@ -1178,10 +1184,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "serial", "default": "unknown"},
                 {"name": "size", "default": "unknown"},
                 {"name": "hddstandby", "default": "unknown"},
-                {"name": "hddstandby_force", "type": "bool", "default": False},
                 {"name": "advpowermgmt", "default": "unknown"},
-                {"name": "acousticlevel", "default": "unknown"},
-                {"name": "togglesmart", "type": "bool", "default": False},
+                *only_on_25_04,
                 {"name": "model", "default": "unknown"},
                 {"name": "rotationrate", "default": "unknown"},
                 {"name": "type", "default": "unknown"},

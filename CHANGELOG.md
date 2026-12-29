@@ -17,6 +17,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   does not use. Some hold secrets, such as the password of a VM's display, which were
   kept out of the logs but did not need to be sent at all.
 
+### Removed
+
+- Attributes for which TrueNAS has no value, so they always showed the same thing: Is
+  decrypted on pools, and Hddstandby force and Acousticlevel on disks. Togglesmart now
+  only shows on TrueNAS 25.04, as later releases do not have that setting.
+
 ### Fixed
 
 - On TrueNAS 25.04, one container or VM without a memory limit made the whole

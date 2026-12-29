@@ -37,7 +37,6 @@ DEVICE_ATTRIBUTES_POOL = [
     "path",
     "status",
     "healthy",
-    "is_decrypted",
     "autotrim",
     "scrub_state",
     "scrub_start",

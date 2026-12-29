@@ -56,13 +56,11 @@ DEVICE_ATTRIBUTES_POOL = [
     "path",
     "status",
     "healthy",
-    "is_decrypted",
     "autotrim",
     "scrub_state",
     "scrub_start",
     "scrub_end",
     "scrub_secs_left",
-    "healthy",
     "usage",
 ]
 
@@ -107,9 +105,7 @@ DEVICE_ATTRIBUTES_DISK = [
     "serial",
     "size",
     "hddstandby",
-    "hddstandby_force",
     "advpowermgmt",
-    "acousticlevel",
     "togglesmart",
     "model",
     "rotationrate",

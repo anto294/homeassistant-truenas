@@ -316,6 +316,22 @@ def test_dataset_checksum_is_readable(run_in_hass, checksum):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(("version", "shown"), [("25.04", True), ("27.0", False)])
+def test_smart_setting_of_a_disk_only_shows_where_it_exists(
+    run_in_hass, version, shown
+):
+    """25.10 removed it, and "off" would be an answer that TrueNAS did not give."""
+
+    async def scenario(hass, server):
+        await _setup(hass, server, version)
+
+        attributes = hass.states.get("sensor.truenas_disks_sda").attributes
+        assert attributes.get("Togglesmart") is (True if shown else None)
+        assert ("Togglesmart" in attributes) is shown
+
+    run_in_hass(scenario)
+
+
 def test_version_that_cannot_be_read_counts_as_the_latest(run_in_hass, caplog):
     """The API of current releases is the most likely to be right."""
 

@@ -226,7 +226,6 @@ def test_last_scrub_entity_on_truenas_27(run_in_hass, scan, state):
                 "path": "/mnt/tank",
                 "status": "ONLINE",
                 "healthy": True,
-                "is_decrypted": True,
                 "autotrim": {"parsed": False},
                 "scan": scan,
                 "topology": {},

@@ -52,6 +52,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - On TrueNAS 25.04, reading the disk temperatures could wake up sleeping disks every few
   minutes. They are now left alone, and the temperature of such a disk is unknown until it
   wakes up. Later releases read the temperatures by themselves anyway.
+- An action failed if TrueNAS or the network had closed the connection since the last poll. It
+  now goes out over a new one, which matters most for a shutdown on low battery. An action
+  that was already sent is never repeated.
 - The **System** device shows the new version of TrueNAS after an upgrade, without a restart
   of Home Assistant.
 - On hardware that tells no product or manufacturer, the devices no longer say `None by

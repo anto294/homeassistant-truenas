@@ -484,7 +484,26 @@ class TrueNASAPI(object):
     #   call
     # ---------------------------
     async def call(self, service: str, params: Any = {}) -> Any:
-        """Return the result of a call, raising a TrueNASError if it fails."""
+        """Return the result of a call, raising a TrueNASError if it fails.
+
+        That a connection was closed since the last poll only shows when it is used.
+        Nothing was sent then, so the call gets another try over a new connection: a
+        shutdown on low battery has only this one chance.
+        """
+        reused = self.connected()
+        try:
+            return await self._call(service, params)
+        except TrueNASConnectionError as e:
+            if e.request_sent or not reused:
+                raise
+
+        return await self._call(service, params)
+
+    # ---------------------------
+    #   _call
+    # ---------------------------
+    async def _call(self, service: str, params: Any) -> Any:
+        """Make a call, over the connection there is or a new one."""
         if not self.connected():
             await self.connect()
 

@@ -98,7 +98,7 @@ class TrueNASUpdate(TrueNASEntity, UpdateEntity):
     @property
     def in_progress(self) -> bool:
         """Return whether an update is being installed."""
-        return bool(self._data["update_state"] == "RUNNING")
+        return bool(self._data["update_jobid"])
 
     @property
     def update_percentage(self) -> int | None:

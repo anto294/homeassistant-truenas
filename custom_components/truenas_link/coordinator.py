@@ -26,10 +26,11 @@ from homeassistant.const import (
 )
 
 from .api import TrueNASAPI
-from .apiparser import parse_api
+from .apiparser import from_entry, parse_api
 from .const import (
     BOOT_POOL_NAMES,
     DOMAIN,
+    JOB_ACTIVE_STATES,
     LOGIN_INTERVAL,
     UPDATE_INTERVAL,
     STALE_AFTER_POLLS,
@@ -53,6 +54,9 @@ MAX_ALERT_MESSAGE_LENGTH = 255
 # it moves by a second or two between updates, and more if an answer is slow. Any real
 # reboot takes much longer than this, between firmware and importing the pools.
 UPTIME_TOLERANCE = 10
+
+# The job of a system update. 25.10 moved it from update.update to update.run.
+SYSTEM_UPDATE_METHODS = ("update.run", "update.update")
 
 # Status of a pool that TrueNAS knows but has not imported, such as when its disks are
 # off. pool.query lists such a pool, with null sizes and no scan.
@@ -351,7 +355,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "update_available", "type": "bool", "default": False},
                 {"name": "update_progress", "default": 0},
                 {"name": "update_jobid", "default": 0},
-                {"name": "update_state", "default": "unknown"},
             ],
         )
         if not self.api.connected():
@@ -360,36 +363,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.ds["system_info"]["update_available"]:
             self.ds["system_info"]["update_version"] = self.ds["system_info"]["version"]
 
-        if self.ds["system_info"]["update_jobid"]:
-            self.ds["system_info"] = parse_api(
-                data=self.ds["system_info"],
-                source=await self.api.query(
-                    "core.get_jobs",
-                    params=[[["id", "=", self.ds["system_info"]["update_jobid"]]]],
-                ),
-                vals=[
-                    {
-                        "name": "update_progress",
-                        "source": "progress/percent",
-                        "default": 0,
-                    },
-                    {
-                        "name": "update_state",
-                        "source": "state",
-                        "default": "unknown",
-                    },
-                ],
-            )
+        if job_id := self.ds["system_info"]["update_jobid"]:
+            jobs = await self._active_jobs([job_id], SYSTEM_UPDATE_METHODS)
             if not self.api.connected():
                 return
 
-            if (
-                self.ds["system_info"]["update_state"] != "RUNNING"
-                or not self.ds["system_info"]["update_available"]
-            ):
-                self.ds["system_info"]["update_progress"] = 0
-                self.ds["system_info"]["update_jobid"] = 0
-                self.ds["system_info"]["update_state"] = "unknown"
+            self._follow_job(self.ds["system_info"], jobs.get(job_id))
 
         self._detect_version(self.ds["system_info"].get("version"))
 
@@ -451,6 +430,50 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {"name": "tx", "default": None},
             ],
         )
+
+    # ---------------------------
+    #   _active_jobs
+    # ---------------------------
+    async def _active_jobs(
+        self, job_ids: list[Any], methods: tuple[str, ...]
+    ) -> dict[Any, dict[str, Any]]:
+        """Return the jobs among some ids that are not over, and log why any failed.
+
+        TrueNAS keeps its jobs in memory and numbers them from 1 at each boot. After a
+        reboot an id is unknown, or belongs to a job of another method, and either way
+        the job it stood for is over.
+        """
+        jobs = await self.api.query(
+            "core.get_jobs",
+            params=[[["id", "in", job_ids], ["method", "in", list(methods)]]],
+        )
+        active = {}
+        for job in jobs or []:
+            if job["state"] in JOB_ACTIVE_STATES:
+                active[job["id"]] = job
+            elif job["state"] != "SUCCESS":
+                # The action that started it returned long ago, so it cannot tell
+                _LOGGER.error(
+                    "TrueNAS %s did not complete %s: %s",
+                    self.host,
+                    job["method"],
+                    job.get("error") or job["state"],
+                )
+
+        return active
+
+    # ---------------------------
+    #   _follow_job
+    # ---------------------------
+    @staticmethod
+    def _follow_job(vals: dict[str, Any], job: dict[str, Any] | None) -> None:
+        """Store the progress of an update, or that it is over if there is no job."""
+        if job is None:
+            vals["update_jobid"] = 0
+            vals["update_progress"] = 0
+            return
+
+        vals["update_progress"] = from_entry(job, "progress/percent", 0) or 0
 
     # ---------------------------
     #   _detect_version

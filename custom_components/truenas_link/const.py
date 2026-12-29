@@ -95,6 +95,9 @@ TO_REDACT = {
     "text",
 }
 
+# States of a job, or of the last job of a task, that is not over
+JOB_ACTIVE_STATES = ("WAITING", "RUNNING")
+
 SCAN_IDLE = "idle"
 SCAN_SCRUBBING = "scrubbing"
 SCAN_PAUSED = "paused"

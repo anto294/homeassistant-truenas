@@ -12,7 +12,14 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.typing import StateType
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import BOOT_POOL_NAMES, DOMAIN, SCAN_IDLE, SCAN_PAUSED, SCAN_SCRUBBING
+from .const import (
+    BOOT_POOL_NAMES,
+    DOMAIN,
+    JOB_ACTIVE_STATES,
+    SCAN_IDLE,
+    SCAN_PAUSED,
+    SCAN_SCRUBBING,
+)
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import (
     TrueNASEntity,
@@ -26,9 +33,6 @@ from .sensor_types import SENSOR_TYPES
 # platforms also send actions, which first check the state on TrueNAS and then act:
 # this keeps a second action from passing the same check halfway through.
 PARALLEL_UPDATES = 1
-
-# Job states in which a task is already running
-JOB_ACTIVE_STATES = ("WAITING", "RUNNING")
 
 
 # ---------------------------

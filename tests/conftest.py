@@ -135,6 +135,12 @@ def connected_api() -> Callable[..., tuple[TrueNASAPI, FakeWebSocket]]:
 # ---------------------------
 #   FakeTrueNAS
 # ---------------------------
+def _matches(item: dict[str, Any], filters: list[Any]) -> bool:
+    """Return whether an item passes query filters, with the operators in use here."""
+    operators = {"=": lambda a, b: a == b, "in": lambda a, b: a in b}
+    return all(operators[op](item[field], value) for field, op, value in filters)
+
+
 class FakeTrueNAS:
     """A TrueNAS that hands out a FakeWebSocket per connection.
 
@@ -180,6 +186,9 @@ class FakeTrueNAS:
         else:
             result = self.results.get(request["method"], [])
             params = request["params"]
+            if request["method"] == "core.get_jobs":
+                result = [job for job in result if _matches(job, params[0])]
+
             options = params[1] if len(params) > 1 else None
             # The query options' select, for top-level fields only
             if isinstance(options, dict) and "select" in options:

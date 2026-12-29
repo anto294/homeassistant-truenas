@@ -32,40 +32,108 @@ async def _setup(hass, server, version="25.10", **overrides):
     return entry, entry.runtime_data
 
 
-def test_system_update_is_followed_until_its_job_ends(run_in_hass):
-    """update.run returns a job, whose progress shows on the entity."""
+def _job(method, state="RUNNING", percent=0, **fields):
+    """Return a job as core.get_jobs does."""
+    return {
+        "id": 42,
+        "method": method,
+        "state": state,
+        "progress": {"percent": percent, "description": "", "extra": None},
+        "error": None,
+        **fields,
+    }
+
+
+async def _install(hass, entity_id):
+    """Install an update from its entity."""
+    await hass.services.async_call(
+        "update", "install", {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+def _progress(hass, entity_id):
+    """Return whether an update is in progress, and how far it is."""
+    attributes = hass.states.get(entity_id).attributes
+    return attributes["in_progress"], attributes["update_percentage"]
+
+
+@pytest.mark.parametrize(
+    ("version", "method"), [("25.04", "update.update"), ("27.0", "update.run")]
+)
+def test_system_update_is_followed_until_its_job_ends(run_in_hass, version, method):
+    """The method returns a job, whose progress shows on the entity."""
 
     async def scenario(hass, server):
-        _, coordinator = await _setup(hass, server)
+        _, coordinator = await _setup(hass, server, version)
+        coordinator.ds["system_info"]["update_version"] = "99.0"
         coordinator.ds["system_info"]["update_available"] = True
-        server.results["update.run"] = 42
-        server.results["core.get_jobs"] = [
-            {"id": 42, "state": "RUNNING", "progress": {"percent": 0}}
-        ]
+        server.results[method] = 42
+        # Another job holds the lock of updates, such as an automatic download
+        server.results["core.get_jobs"] = [_job(method, "WAITING")]
 
-        await hass.services.async_call(
-            "update", "install", {"entity_id": SYSTEM_UPDATE}, blocking=True
-        )
-        await hass.async_block_till_done()
+        await _install(hass, SYSTEM_UPDATE)
 
         # Home Assistant takes 0 for "no progress", so the entity starts from 1
-        info = coordinator.ds["system_info"]
-        assert info["update_jobid"] == 42
-        assert info["update_state"] == "RUNNING"
-        assert hass.states.get(SYSTEM_UPDATE).attributes["in_progress"] is not False
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 1)
+
+        server.results["core.get_jobs"] = [_job(method, percent=30)]
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 30)
+
+        server.results["core.get_jobs"] = [_job(method, "SUCCESS", 100)]
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [[], [_job("pool.scrub.scrub", percent=3)]],
+    ids=["no job", "another job with its id"],
+)
+def test_system_update_ends_with_the_reboot(run_in_hass, jobs, caplog):
+    """The job is gone then, as TrueNAS numbers its jobs from 1 again."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["update.run"] = 42
+        server.results["core.get_jobs"] = [_job("update.run", percent=95)]
+        await _install(hass, SYSTEM_UPDATE)
+        assert _progress(hass, SYSTEM_UPDATE) == (True, 95)
+
+        server.results["system.info"]["version"] = "99.0"
+        server.results["core.get_jobs"] = jobs
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(SYSTEM_UPDATE).state == "off"
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+        assert "did not complete" not in caplog.text
+
+    run_in_hass(scenario)
+
+
+def test_failed_system_update_says_why_once(run_in_hass, caplog):
+    """The action has returned by then, so the log is the only place."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["update.run"] = 42
+        server.results["core.get_jobs"] = [_job("update.run")]
+        await _install(hass, SYSTEM_UPDATE)
 
         server.results["core.get_jobs"] = [
-            {"id": 42, "state": "RUNNING", "progress": {"percent": 30}}
+            _job("update.run", "FAILED", 40, error="[ENOSPC] no space left")
         ]
-        await _refresh(hass, coordinator)
-        assert info["update_progress"] == 30
+        for _ in range(3):
+            await _refresh(hass, coordinator)
 
-        server.results["core.get_jobs"] = [
-            {"id": 42, "state": "SUCCESS", "progress": {"percent": 100}}
-        ]
-        await _refresh(hass, coordinator)
-        assert info["update_jobid"] == 0
-        assert info["update_state"] == "unknown"
+        assert _progress(hass, SYSTEM_UPDATE) == (False, None)
+        assert hass.states.get(SYSTEM_UPDATE).state == "on"
+        assert caplog.text.count("[ENOSPC] no space left") == 1
 
     run_in_hass(scenario)
 

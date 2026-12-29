@@ -7,6 +7,30 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0b5] - 2026-12-29
+
+This beta also contains everything in the four before it, and replaces them. After TrueNAS
+27.0.1, a TrueNAS 25.10.10 has now been tried in the same way, in a virtual machine: every
+action that exists there, the cron job switch, an app update, and a system update to
+27.0.1, which kept every entity. What is fixed here was found that way. TrueNAS 25.04 has
+not been tried on a real system.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- An automation that runs when a replication becomes `FAILED` or `SUCCESS` can now also run
+  after a restart of TrueNAS, as it already could when only the connection was lost. With
+  `not_from: unavailable` in its trigger it does not.
+- Since 2.3.0b4, an automation that runs one of the scrub actions stops at that step when
+  TrueNAS cannot do it. With `continue_on_error: true` on the step it goes on, as it did
+  before.
+- If a template or an automation reads one of the attributes under **Removed** in 2.3.0b1
+  or 2.3.0b2, change it first. Where they are gone, they always said the same.
+- Since 2.3.0b3 entities are unavailable more often than in 2.2, as they no longer keep an
+  old state. An automation that waits for a change from `on` to `off` misses one that
+  happens meanwhile. One that only says `to`, as the examples in the README do, does not.
+
 ### Fixed
 
 - After TrueNAS restarted, a replication was unknown until its next run, even if the last

@@ -13,6 +13,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   poll, because the work to find removed items grew with the square of their number. With
   600 datasets it was two seconds a minute on a fast computer, and is now a few
   milliseconds.
+- TrueNAS 27.0 can refuse a good API key once, while it restores its own copy of the keys.
+  Home Assistant then asked for a new key and stopped updating until it got one. The key
+  now counts as wrong only if TrueNAS refuses it twice in a row.
 
 ## [2.3.0b2] - 2026-12-29
 

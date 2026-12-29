@@ -182,16 +182,10 @@ class TrueNASAPI(object):
                 return False
 
             try:
-                payload = {
-                    "method": "auth.login_with_api_key",
-                    "jsonrpc": "2.0",
-                    "id": 0,
-                    "params": [self._api_key],
-                }
-                await self._ws.send_str(json.dumps(payload))
-                message = await self._receive()
-                data = json.loads(message)
-                self._connected = bool(data["result"])
+                # TrueNAS 27.0 can refuse a good key once. If it finds that its own copy
+                # of the keys is gone, it makes a new one, but still answers no. Only a
+                # second no means that the key is wrong, and that the user has to act.
+                self._connected = await self._login() or await self._login()
                 if not self._connected:
                     self._error = "invalid_key"
                     await self.disconnect()
@@ -206,6 +200,23 @@ class TrueNASAPI(object):
                 return False
 
             return self._connected
+
+    # ---------------------------
+    #   _login
+    # ---------------------------
+    async def _login(self) -> bool:
+        """Send the key, and return whether TrueNAS accepts it."""
+        if self._ws is None:
+            raise ConnectionError("not connected")
+
+        payload = {
+            "method": "auth.login_with_api_key",
+            "jsonrpc": "2.0",
+            "id": 0,
+            "params": [self._api_key],
+        }
+        await self._ws.send_str(json.dumps(payload))
+        return bool(json.loads(await self._receive())["result"])
 
     # ---------------------------
     #   _api_version

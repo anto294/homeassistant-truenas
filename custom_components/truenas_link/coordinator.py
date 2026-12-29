@@ -1405,10 +1405,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
         )
 
-        # Get disk temperatures
+        # Get disk temperatures. 25.04 asks the disks, which can wake up those that sleep
+        # unless it is told not to. Later releases read them every 5 minutes anyway.
         temps = await self.api.query(
             "disk.temperatures",
-            params={},
+            params=(
+                {} if self.version_at_least(25, 10) else [[], {"powermode": "STANDBY"}]
+            ),
         )
 
         # None: the query failed, so keep the last values. If TrueNAS answers without

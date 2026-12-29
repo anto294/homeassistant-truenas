@@ -308,7 +308,7 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **A discovered system can stay on offer** if you added it by hand under a name, such as `truenas.lan`, because that cannot be matched with the address it announces. Choose **Ignore**.
 - **The entry's name cannot change**, because entity IDs are built from it.
 - **Last scrub** only knows a pool's latest scan, because that is all TrueNAS reports. After a resilver, and a restart of Home Assistant, it stays unknown until the next scrub finishes.
-- **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs.
+- **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs, and on 25.04 for a disk that sleeps, because reading it would wake it up.
 - **Names that differ only in punctuation or case**, such as the datasets `tank/a-b` and `tank/a/b`, get one entity between them, because entity IDs cannot tell them apart. Home Assistant logs that it ignores the others.
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
 - **Deleting the last item of a section**, such as the only VM, makes its entity unavailable but does not remove it, because an empty list can also be Docker restarting. Delete its device by hand.

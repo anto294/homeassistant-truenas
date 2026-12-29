@@ -49,6 +49,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   now asked again at every poll, and what it leaves out is unknown.
 - An update of TrueNAS that was already known is no longer hidden for twelve hours when
   TrueNAS cannot reach its update server at the next check.
+- On TrueNAS 25.04, reading the disk temperatures could wake up sleeping disks every few
+  minutes. They are now left alone, and the temperature of such a disk is unknown until it
+  wakes up. Later releases read the temperatures by themselves anyway.
 - The **System** device shows the new version of TrueNAS after an upgrade, without a restart
   of Home Assistant.
 - On hardware that tells no product or manufacturer, the devices no longer say `None by

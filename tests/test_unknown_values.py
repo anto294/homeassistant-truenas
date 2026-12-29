@@ -287,6 +287,28 @@ def test_disk_temperatures(run_in_hass):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    ("version", "params"),
+    [("25.04", [[], {"powermode": "STANDBY"}]), ("25.10", []), ("27.0", [])],
+)
+def test_disk_that_sleeps_is_not_woken_up(run_in_hass, version, params):
+    """25.04 would, every few minutes, and later releases do not have the option."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        await _add_entry(hass)
+
+        sent = [
+            request["params"]
+            for socket in server.sockets
+            for request in socket.requests
+            if request["method"] == "disk.temperatures"
+        ]
+        assert sent and all(request == params for request in sent)
+
+    run_in_hass(scenario)
+
+
 def test_disk_without_temperature_from_the_start_is_unknown(run_in_hass):
     """The entity exists, as every disk has one."""
 

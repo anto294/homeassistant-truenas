@@ -42,14 +42,17 @@ async def async_setup_entry(
 
 
 # ---------------------------
-#   TrueNASUpdate
+#   TrueNASUpdateEntity
 # ---------------------------
-class TrueNASUpdate(TrueNASEntity, UpdateEntity):
-    """Define an TrueNAS Update Sensor."""
+class TrueNASUpdateEntity(TrueNASEntity, UpdateEntity):
+    """Define an update that a job on TrueNAS installs.
 
-    TYPE = DEVICE_UPDATE
+    The action returns when the job starts. The coordinator then keeps the job's id
+    and progress until the job is over, which is what tells whether the update is in
+    progress: an id that stayed would block the next update.
+    """
+
     _platform_domain = "update"
-    _attr_device_class = UpdateDeviceClass.FIRMWARE
 
     def __init__(
         self,
@@ -61,8 +64,49 @@ class TrueNASUpdate(TrueNASEntity, UpdateEntity):
         super().__init__(coordinator, entity_description, uid)
 
         if not coordinator.read_only:
-            self._attr_supported_features = UpdateEntityFeature.INSTALL
-            self._attr_supported_features |= UpdateEntityFeature.PROGRESS
+            self._attr_supported_features = (
+                UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+            )
+
+    async def _async_run(self, method: str, params: Any) -> None:
+        """Start the job that installs the update, and follow it."""
+        job_id = await self._async_call(method, params)
+        if job_id is not None:
+            self._data["update_jobid"] = job_id
+
+        await self.coordinator.async_refresh()
+
+    @property
+    def in_progress(self) -> bool:
+        """Return whether an update is being installed."""
+        return bool(self._data["update_jobid"])
+
+    @property
+    def update_percentage(self) -> int | None:
+        """Return the progress of the installation, starting from 1 when running."""
+        if not self.in_progress:
+            return None
+
+        return max(int(self._data["update_progress"]), 1)
+
+
+# ---------------------------
+#   TrueNASUpdate
+# ---------------------------
+class TrueNASUpdate(TrueNASUpdateEntity):
+    """Define an TrueNAS Update Sensor."""
+
+    TYPE = DEVICE_UPDATE
+    _attr_device_class = UpdateDeviceClass.FIRMWARE
+
+    def __init__(
+        self,
+        coordinator: TrueNASCoordinator,
+        entity_description: Any,
+        uid: Any = None,
+    ) -> None:
+        """Set up device update entity."""
+        super().__init__(coordinator, entity_description, uid)
         self._attr_title = self.entity_description.title
 
     @property
@@ -89,46 +133,16 @@ class TrueNASUpdate(TrueNASEntity, UpdateEntity):
             if self.coordinator.version_at_least(25, 10)
             else "update.update"
         )
-        job_id = await self._async_call(method, {"reboot": True})
-        if job_id is not None:
-            self._data["update_jobid"] = job_id
-
-        await self.coordinator.async_refresh()
-
-    @property
-    def in_progress(self) -> bool:
-        """Return whether an update is being installed."""
-        return bool(self._data["update_jobid"])
-
-    @property
-    def update_percentage(self) -> int | None:
-        """Return the progress of the installation, starting from 1 when running."""
-        if not self.in_progress:
-            return None
-
-        return max(int(self._data["update_progress"]), 1)
+        await self._async_run(method, {"reboot": True})
 
 
 # ---------------------------
 #   TrueNASAppUpdate
 # ---------------------------
-class TrueNASAppUpdate(TrueNASEntity, UpdateEntity):
+class TrueNASAppUpdate(TrueNASUpdateEntity):
     """Define an TrueNAS App Update Sensor."""
 
     TYPE = DEVICE_UPDATE
-    _platform_domain = "update"
-
-    def __init__(
-        self,
-        coordinator: TrueNASCoordinator,
-        entity_description: Any,
-        uid: Any = None,
-    ) -> None:
-        """Set up device update entity."""
-        super().__init__(coordinator, entity_description, uid)
-
-        if not coordinator.read_only:
-            self._attr_supported_features = UpdateEntityFeature.INSTALL
 
     @property
     def installed_version(self) -> str:
@@ -156,16 +170,7 @@ class TrueNASAppUpdate(TrueNASEntity, UpdateEntity):
             # An app must be running to be upgraded
             raise invalid_state_error(self._data["id"], state, "upgrade")
 
-        job_id = await self._async_call("app.upgrade", [self._data["id"]])
-        if job_id is not None:
-            self._data["update_jobid"] = job_id
-
-        await self.coordinator.async_refresh()
-
-    @property
-    def in_progress(self) -> bool:
-        """Return if update is in progress."""
-        return bool(self._data.get("update_jobid"))
+        await self._async_run("app.upgrade", [self._data["id"]])
 
     @property
     def title(self) -> str | None:

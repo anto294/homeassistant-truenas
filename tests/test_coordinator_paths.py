@@ -154,19 +154,76 @@ def test_lost_connection_while_following_a_job_fails_the_poll(run_in_hass):
     run_in_hass(scenario)
 
 
-def test_app_update_keeps_its_job_id(run_in_hass):
-    """app.upgrade returns a job id, which is kept on the app."""
+def test_app_can_be_upgraded_again(run_in_hass):
+    """The first upgrade is over when its job is, and does not block the next."""
 
     async def scenario(hass, server):
-        entry, _ = await _setup(hass, server)
-        server.results["app.upgrade"] = 55
+        _, coordinator = await _setup(hass, server, "27.0")
+        plex = server.results["app.query"][0]
+        server.results["app.upgrade"] = 42
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=20)]
 
-        await hass.services.async_call(
-            "update", "install", {"entity_id": PLEX_UPDATE}, blocking=True
-        )
-        await hass.async_block_till_done()
+        await _install(hass, PLEX_UPDATE)
 
-        assert entry.runtime_data.ds["app"]["plex"]["update_jobid"] == 55
+        assert _progress(hass, PLEX_UPDATE) == (True, 20)
+        # Only the app that is being upgraded
+        assert _progress(hass, "update.truenas_apps_custom_app") == (False, None)
+        # Home Assistant refuses a second one meanwhile
+        with pytest.raises(HomeAssistantError, match="already in progress"):
+            await _install(hass, PLEX_UPDATE)
+
+        plex.update(version="1.0.1", latest_version=None, upgrade_available=False)
+        server.results["core.get_jobs"] = [_job("app.upgrade", "SUCCESS", 100)]
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(PLEX_UPDATE).state == "off"
+        assert _progress(hass, PLEX_UPDATE) == (False, None)
+
+        plex.update(latest_version="1.0.2", upgrade_available=True)
+        await _refresh(hass, coordinator)
+        server.results["app.upgrade"] = 43
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=5, id=43)]
+        await _install(hass, PLEX_UPDATE)
+
+        assert _progress(hass, PLEX_UPDATE) == (True, 5)
+
+    run_in_hass(scenario)
+
+
+def test_jobs_are_only_read_during_an_update(run_in_hass):
+    """Polls stay as light as they were."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+
+        await _refresh(hass, coordinator)
+
+        methods = [request["method"] for request in server.sockets[-1].requests]
+        assert "app.query" in methods
+        assert "core.get_jobs" not in methods
+
+    run_in_hass(scenario)
+
+
+def test_lost_connection_keeps_following_an_app_upgrade(run_in_hass):
+    """A poll that fails says nothing about the job."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        server.results["app.upgrade"] = 42
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=20)]
+        await _install(hass, PLEX_UPDATE)
+
+        server.unanswered = {"core.get_jobs"}
+        await _refresh(hass, coordinator)
+
+        assert not coordinator.last_update_success
+        assert coordinator.ds["app"]["plex"]["update_jobid"] == 42
+
+        server.unanswered = set()
+        await _refresh(hass, coordinator)
+
+        assert _progress(hass, PLEX_UPDATE) == (True, 20)
 
     run_in_hass(scenario)
 

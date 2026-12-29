@@ -1625,8 +1625,21 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ],
             ensure_vals=[
                 {"name": "running", "type": "bool", "default": False},
+                {"name": "update_progress", "default": 0},
+                {"name": "update_jobid", "default": 0},
             ],
         )
 
         for uid, vals in self.ds["app"].items():
             self.ds["app"][uid]["running"] = vals["state"] == "RUNNING"
+
+        upgrades = [vals for vals in self.ds["app"].values() if vals["update_jobid"]]
+        if not upgrades or not self.api.connected():
+            return
+
+        jobs = await self._active_jobs(
+            [vals["update_jobid"] for vals in upgrades], ("app.upgrade",)
+        )
+        if self.api.connected():
+            for vals in upgrades:
+                self._follow_job(vals, jobs.get(vals["update_jobid"]))

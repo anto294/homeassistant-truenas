@@ -19,6 +19,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - After a TrueNAS update installed from Home Assistant, the update entity could stay in
   progress for up to 12 hours, and refuse to install again. It now follows the job on
   TrueNAS, also while the job waits for another one, and the log says why one failed.
+- An app updated once from Home Assistant could not be updated again until a restart
+  ("Update installation already in progress"). App updates now also show their progress.
 
 ## [2.2.2] - 2026-12-18
 

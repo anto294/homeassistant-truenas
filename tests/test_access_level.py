@@ -93,25 +93,20 @@ def _coordinator(read_only):
 
 
 @pytest.mark.parametrize(
-    ("cls", "description", "uid", "admin_features"),
+    ("cls", "description", "uid"),
     [
-        (
-            update.TrueNASUpdate,
-            SYSTEM_UPDATE,
-            None,
-            UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS,
-        ),
-        (update.TrueNASAppUpdate, APP_UPDATE, "plex", UpdateEntityFeature.INSTALL),
+        (update.TrueNASUpdate, SYSTEM_UPDATE, None),
+        (update.TrueNASAppUpdate, APP_UPDATE, "plex"),
     ],
 )
-def test_update_entities_only_install_with_administrator_access(
-    cls, description, uid, admin_features
-):
+def test_update_entities_only_install_with_administrator_access(cls, description, uid):
     """Read-only update entities still report updates, without the install button."""
     admin = cls(_coordinator(False), description, uid)
     read_only = cls(_coordinator(True), description, uid)
 
-    assert admin.supported_features == admin_features
+    assert admin.supported_features == (
+        UpdateEntityFeature.INSTALL | UpdateEntityFeature.PROGRESS
+    )
     assert read_only.supported_features == UpdateEntityFeature(0)
 
 

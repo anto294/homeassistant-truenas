@@ -7,6 +7,22 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+## [2.3.0b3] - 2026-12-29
+
+This beta also contains everything in 2.3.0b1 and 2.3.0b2, and replaces them. None of its
+actions has run on a real system yet either, so restarting a service and updating an app
+are still the most useful things to check.
+
+### Before you upgrade
+
+- **There is nothing to set up again.** Entries keep their name, access level and
+  entity IDs.
+- If a template or an automation reads one of the attributes under **Removed** in 2.3.0b1
+  or 2.3.0b2, change it first. Where they are gone, they always said the same.
+- Entities are unavailable more often than before, as they no longer keep an old state. An
+  automation that waits for a change from `on` to `off` misses one that happens
+  meanwhile. One that only says `to`, as the examples in the README do, does not.
+
 ### Changed
 
 - When you add or reconfigure a system, an error about the API key shows under the API key,
@@ -910,7 +926,8 @@ only as 1.4 betas or not released yet:
   and attaches `truenas.zip`, which HACS installs from. Release notes come
   from this changelog.
 
-[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...HEAD
+[Unreleased]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b3...HEAD
+[2.3.0b3]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b2...v2.3.0b3
 [2.3.0b2]: https://github.com/anto294/homeassistant-truenas/compare/v2.3.0b1...v2.3.0b2
 [2.3.0b1]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.2...v2.3.0b1
 [2.2.2]: https://github.com/anto294/homeassistant-truenas/compare/v2.2.1...v2.2.2

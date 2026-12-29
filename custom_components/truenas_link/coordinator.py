@@ -1,4 +1,4 @@
-"""TrueNAS Controller."""
+"""Poll TrueNAS and keep what it answers."""
 
 from __future__ import annotations
 
@@ -128,10 +128,10 @@ type TrueNASConfigEntry = ConfigEntry[TrueNASCoordinator]
 
 
 # ---------------------------
-#   TrueNASControllerData
+#   TrueNASCoordinator
 # ---------------------------
 class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """TrueNASCoordinator Class."""
+    """Poll a TrueNAS system for all the entities of its entry."""
 
     def __init__(self, hass: HomeAssistant, config_entry: TrueNASConfigEntry):
         """Initialize TrueNASCoordinator."""
@@ -1574,7 +1574,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     #   get_snapshottask
     # ---------------------------
     async def get_snapshottask(self) -> None:
-        """Get replication from TrueNAS."""
+        """Get periodic snapshot tasks from TrueNAS."""
         self.ds["snapshottask"] = parse_api(
             data=self.ds["snapshottask"],
             source=self._seen(

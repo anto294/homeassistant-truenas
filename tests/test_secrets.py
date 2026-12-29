@@ -20,7 +20,7 @@ from .sample_data import answers
 
 API_LOGGER = "custom_components.truenas_link.api"
 PARSER_LOGGER = "custom_components.truenas_link.apiparser"
-FAKE_SECRET = "finto-valore-test"
+FAKE_SECRET = "made-up-value"
 APP = {
     "id": "scrutiny",
     "name": "scrutiny",

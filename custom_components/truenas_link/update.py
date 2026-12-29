@@ -1,17 +1,16 @@
-"""TrueNAS binary sensor platform."""
+"""TrueNAS update platform."""
 
 from __future__ import annotations
 
 from typing import Any
-
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
     UpdateEntityFeature,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import TrueNASEntity, async_add_entities, invalid_state_error
@@ -22,8 +21,6 @@ from .update_types import SENSOR_TYPES
 # this keeps a second action from passing the same check halfway through.
 PARALLEL_UPDATES = 1
 
-DEVICE_UPDATE = "device_update"
-
 
 # ---------------------------
 #   async_setup_entry
@@ -33,7 +30,7 @@ async def async_setup_entry(
     config_entry: TrueNASConfigEntry,
     add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up device tracker for TrueNAS component."""
+    """Set up update entities for a TrueNAS entry."""
     dispatcher = {
         "TrueNASUpdate": TrueNASUpdate,
         "TrueNASAppUpdate": TrueNASAppUpdate,
@@ -96,7 +93,6 @@ class TrueNASUpdateEntity(TrueNASEntity, UpdateEntity):
 class TrueNASUpdate(TrueNASUpdateEntity):
     """Define an TrueNAS Update Sensor."""
 
-    TYPE = DEVICE_UPDATE
     _attr_device_class = UpdateDeviceClass.FIRMWARE
 
     def __init__(
@@ -119,9 +115,6 @@ class TrueNASUpdate(TrueNASUpdateEntity):
         """Latest version available for install."""
         return str(self._data["update_version"])
 
-    async def options_updated(self) -> None:
-        """No action needed."""
-
     async def async_install(
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
@@ -141,8 +134,6 @@ class TrueNASUpdate(TrueNASUpdateEntity):
 # ---------------------------
 class TrueNASAppUpdate(TrueNASUpdateEntity):
     """Define an TrueNAS App Update Sensor."""
-
-    TYPE = DEVICE_UPDATE
 
     @property
     def installed_version(self) -> str:

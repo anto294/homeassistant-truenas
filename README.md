@@ -142,7 +142,7 @@ If TrueNAS reports no value for a sensor, its state is unknown, not 0. A value o
 | System | Uptime | sensor | Target for the reboot and shutdown actions |
 | System | CPU usage, CPU temperature, load (1 min) | sensor | |
 | System | Load (5 and 15 min) | sensor | Disabled by default |
-| System | Memory usage | sensor | |
+| System | Memory usage | sensor | Includes the ZFS cache (ARC), which TrueNAS gives back when it needs memory, so a high value is normal |
 | System | ARC size | sensor | Disabled by default |
 | System | Network RX / TX | sensor | One pair per interface |
 | System | TrueNAS update | update | Install system updates from Home Assistant. **Installing one reboots the NAS** |

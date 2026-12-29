@@ -32,7 +32,7 @@ async def async_setup_entry(
     config_entry: TrueNASConfigEntry,
     add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up device tracker for OpenMediaVault component."""
+    """Set up binary sensors for a TrueNAS entry."""
     dispatcher = {
         "TrueNASBinarySensor": TrueNASBinarySensor,
         "TrueNASVMBinarySensor": TrueNASVMBinarySensor,
@@ -228,7 +228,7 @@ class TrueNASServiceBinarySensor(TrueNASBinarySensor):
 
 
 # ---------------------------
-#   TrueNASAppsBinarySensor
+#   TrueNASAppBinarySensor
 # ---------------------------
 class TrueNASAppBinarySensor(TrueNASBinarySensor):
     """Define a TrueNAS Applications Binary Sensor."""

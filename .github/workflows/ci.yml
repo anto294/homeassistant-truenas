@@ -4,6 +4,10 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    # Weekly, as a new Home Assistant or a new mypy can break this without a change
+    # here, and users get a new Home Assistant long before the next push.
+    - cron: "20 5 * * 1"
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,7 @@
 ---
 cloudsync_run:
   name: Cloudsync Run
-  description: Start a Clousync Job
+  description: Start a cloud sync task
   target:
     entity:
       integration: truenas_link
@@ -9,7 +9,7 @@ cloudsync_run:
 
 cloudsync_abort:
   name: Cloudsync Abort
-  description: Abort a Clousync Job
+  description: Abort a running cloud sync task
   target:
     entity:
       integration: truenas_link
@@ -65,7 +65,7 @@ system_reboot:
 
 system_shutdown:
   name: Shutdown TrueNAS
-  description: Shutdown TrueNAS System (Target Uptime Sensor)
+  description: Shut down TrueNAS System (Target Uptime Sensor)
   target:
     entity:
       integration: truenas_link
@@ -146,7 +146,7 @@ container_stop:
 
 app_start:
   name: App Start
-  description: Start a app
+  description: Start an app
   target:
     entity:
       integration: truenas_link
@@ -154,7 +154,7 @@ app_start:
 
 app_stop:
   name: App Stop
-  description: Stop a app
+  description: Stop an app
   target:
     entity:
       integration: truenas_link

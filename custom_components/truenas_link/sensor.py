@@ -43,7 +43,7 @@ async def async_setup_entry(
     config_entry: TrueNASConfigEntry,
     add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up entry for TrueNAS component."""
+    """Set up sensors for a TrueNAS entry."""
     dispatcher = {
         "TrueNASSensor": TrueNASSensor,
         "TrueNASUptimeSensor": TrueNASUptimeSensor,

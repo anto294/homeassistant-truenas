@@ -1,17 +1,16 @@
-"""TrueNAS binary sensor platform."""
+"""TrueNAS update platform."""
 
 from __future__ import annotations
 
 from typing import Any
-
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from homeassistant.components.update import (
     UpdateDeviceClass,
     UpdateEntity,
     UpdateEntityFeature,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import TrueNASConfigEntry, TrueNASCoordinator
 from .entity import TrueNASEntity, async_add_entities, invalid_state_error
@@ -33,7 +32,7 @@ async def async_setup_entry(
     config_entry: TrueNASConfigEntry,
     add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up device tracker for TrueNAS component."""
+    """Set up update entities for a TrueNAS entry."""
     dispatcher = {
         "TrueNASUpdate": TrueNASUpdate,
         "TrueNASAppUpdate": TrueNASAppUpdate,

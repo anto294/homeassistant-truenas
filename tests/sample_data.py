@@ -50,7 +50,6 @@ def _dataset(name: str, used: int) -> dict[str, Any]:
         "name": name,
         "pool": name.split("/")[0],
         "mountpoint": f"/mnt/{name}",
-        "comments": _parsed(""),
         "deduplication": _parsed(False),
         "atime": _parsed(False),
         "casesensitivity": _parsed("SENSITIVE"),
@@ -219,12 +218,6 @@ def _common(version: str) -> dict[str, Any]:
             "autotrim": {"parsed": False, "value": "off"},
             "allocated": 1000000,
             "free": 9000000,
-            "root_dataset": {
-                "properties": {
-                    "available": {"parsed": 9000000},
-                    "used": {"parsed": 1000000},
-                }
-            },
             "scan": _scan(),
             "topology": _topology(),
         },

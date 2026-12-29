@@ -965,17 +965,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "type": "bool",
                     "default": False,
                 },
-                {"name": "root_dataset"},
-                {
-                    "name": "root_dataset_available",
-                    "source": "root_dataset/properties/available/parsed",
-                    "default": 0,
-                },
-                {
-                    "name": "root_dataset_used",
-                    "source": "root_dataset/properties/used/parsed",
-                    "default": 0,
-                },
                 {
                     "name": "scan_function",
                     "source": "scan/function",
@@ -1044,8 +1033,6 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             if vals["name"] in BOOT_POOL_NAMES:
                 available, used = vals["free"], vals["allocated"]
-                # Only there after an answer: the query may have failed this time
-                vals.pop("root_dataset", None)
             elif vals["status"] == POOL_NOT_IMPORTED:
                 # Its datasets are still in ds, with the sizes from before
                 available, used = None, None

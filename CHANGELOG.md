@@ -38,6 +38,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   now asked again at every poll, and what it leaves out is unknown.
 - The **System** device shows the new version of TrueNAS after an upgrade, without a restart
   of Home Assistant.
+- On hardware that tells no product or manufacturer, the devices no longer say `None by
+  None`.
 
 ## [2.3.0b2] - 2026-12-29
 

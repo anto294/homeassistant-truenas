@@ -241,3 +241,26 @@ def test_upgrade_of_truenas_shows_on_its_device(run_in_hass):
         assert entry.runtime_data is coordinator
 
     run_in_hass(scenario)
+
+
+def test_hardware_without_a_name_gives_devices_without_one(run_in_hass):
+    """TrueNAS reports null for them, and "None" is not a manufacturer."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    from .conftest import async_add_entry
+    from .sample_data import answers
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["system.info"].update(
+            system_product=None, system_manufacturer=None
+        )
+        await async_add_entry(hass)
+
+        for entity_id in ("sensor.truenas_system_uptime", "sensor.truenas_disks_sda"):
+            entity = er.async_get(hass).async_get(entity_id)
+            device = dr.async_get(hass).async_get(entity.device_id)
+            assert device.model is None, entity_id
+            assert device.manufacturer is None, entity_id
+
+    run_in_hass(scenario)

@@ -87,14 +87,14 @@ Many people run this integration, and a release reaches all of them through the 
 ## CI and repository settings
 
 - **Workflows** (`.github/workflows/`):
-  - `ci.yml`: black, flake8 and the JSON files; Bandit; hassfest; then the imports, the tests and mypy on the oldest supported and the latest Home Assistant.
+  - `ci.yml`: also every Monday. black, flake8 and the JSON files; Bandit; hassfest; then the imports, the tests and mypy on the oldest supported and the latest Home Assistant.
   - `codeql.yml`: CodeQL for Python and for the workflows.
   - `hacs.yml`: the HACS validation, also once a day.
   - `conflicts.yml`: labels the pull requests that conflict with `master`.
   - `release.yml`: builds `truenas_link.zip` when a release is published.
   - `stale.yml` and `lock.yml`: close and lock inactive issues and pull requests.
   - Dependabot updates the actions once a week (`dependabot.yml`).
-- **CI tools are not pinned.** `ci.yml` installs the latest black, flake8, mypy and Bandit, and the latest Home Assistant in one of the two test jobs. A new release of any of them can turn CI red with no change here, as mypy 2.5.0 did. Fix the code then; do not pin the tool or silence the check.
+- **CI tools are not pinned.** `ci.yml` installs the latest black, flake8, mypy and Bandit, and the latest Home Assistant in one of the two test jobs. A new release of any of them can turn CI red with no change here, as mypy 2.5.0 did. The weekly run shows that within days. Fix the code then; do not pin the tool or silence the check.
 - **`conflicts.yml` runs on pushes to `master` only.** GitHub blocks `pull_request_target` by default on public repositories, and a workflow that uses it ends in a startup failure. Do not turn that policy off for a label: the action checks every open pull request on each run.
 - **The "Protect master" ruleset** (`gh api repos/anto294/homeassistant-truenas/rulesets`) has an empty bypass list, so it binds administrators. On `master` it:
   - requires a pull request, with its review threads resolved, merged with a merge commit or a rebase;

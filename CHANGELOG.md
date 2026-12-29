@@ -44,9 +44,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   middle of a poll, which it also does by itself when TrueNAS gives a disk another
   identifier.
 - The CPU, memory and network sensors could stop at their last values for weeks, and look
-  fine. If TrueNAS refused them once, it was only asked again after the connection had been
-  lost. While its reporting service was not running, it answered without them. TrueNAS is
-  now asked again at every poll, and what it leaves out is unknown.
+  fine. If TrueNAS refused all of them once, it was only asked again after the connection
+  had been lost. It is now asked again at the next poll. While its reporting service is not
+  running, TrueNAS leaves them out of its answer, and they are now unknown.
 - An update of TrueNAS that was already known is no longer hidden for twelve hours when
   TrueNAS cannot reach its update server at the next check.
 - On TrueNAS 25.04, reading the disk temperatures could wake up sleeping disks every few

@@ -24,6 +24,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   each one, which TrueNAS lists again inside it. With many hundreds of datasets the
   answer could come close to the 16 MB that the integration accepts.
 
+### Removed
+
+- The Image attribute of VMs on TrueNAS 25.10 and later, where it always said `unknown`.
+
 ### Fixed
 
 - If TrueNAS sends something unexpected for one kind of item, such as the VMs, only that

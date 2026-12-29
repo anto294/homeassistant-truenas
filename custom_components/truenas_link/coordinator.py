@@ -1394,7 +1394,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vm = self.ds["vm"][uid]
             vm["id"] = uid
             vm["type"] = "VM"
-            vm["image"] = "unknown"
+            # Only an instance of 25.04 has one, so nothing to keep after an upgrade
+            vm.pop("image", None)
             vm["cpu"] = vals["vcpus"] * vals["cores"] * vals["threads"]
             # vm.query reports memory in MiB, the sensor exposes GiB
             vm["memory"] = round(vals["memory"] / 1024, 1)

@@ -332,6 +332,22 @@ def test_smart_setting_of_a_disk_only_shows_where_it_exists(
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    ("version", "image"), [("25.04", "Windows 11"), ("27.0", None)]
+)
+def test_image_of_a_vm_only_shows_where_it_exists(run_in_hass, version, image):
+    """Since 25.10 a VM has none, and it always said "unknown"."""
+
+    async def scenario(hass, server):
+        await _setup(hass, server, version)
+
+        attributes = hass.states.get("binary_sensor.truenas_vms_win11").attributes
+        assert attributes.get("Image") == image
+        assert ("Image" in attributes) is (image is not None)
+
+    run_in_hass(scenario)
+
+
 def test_datasets_come_without_those_below_them(run_in_hass):
     """TrueNAS lists every dataset, and again inside each one above it."""
 

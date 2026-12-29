@@ -394,8 +394,9 @@ def answers(version: str) -> dict[str, Any]:
                 "name": "alpine",
                 "type": "CONTAINER",
                 "status": "STOPPED",
+                # Without limits, as new instances are
                 "cpu": None,
-                "memory": 2147483648,
+                "memory": None,
                 "autostart": False,
                 "image": {"description": "Alpine"},
             },

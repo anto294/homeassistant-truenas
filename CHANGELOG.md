@@ -7,6 +7,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 ## [Unreleased]
 
+### Fixed
+
+- On TrueNAS 25.04, one container or VM without a memory limit made the whole
+  integration fail to load. New instances have no limit, so this was common. Its
+  memory is now unknown, and everything else works.
+
 ## [2.2.2] - 2026-12-18
 
 A maintenance release. Nothing changes in how the integration works.

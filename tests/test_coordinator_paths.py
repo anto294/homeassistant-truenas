@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 import pytest
@@ -147,6 +148,22 @@ def test_update_check_on_25_04(run_in_hass):
         info = entry.runtime_data.ds["system_info"]
         assert info["update_available"] is True
         assert info["update_version"] == "25.04.3"
+
+    run_in_hass(scenario)
+
+
+def test_instance_without_a_memory_limit_on_25_04(run_in_hass):
+    """Its memory is null, which is unknown and not an error."""
+
+    async def scenario(hass, server):
+        entry, coordinator = await _setup(hass, server, "25.04")
+
+        assert entry.state is ConfigEntryState.LOADED
+        assert coordinator.ds["vm"]["alpine"]["memory"] is None
+        assert coordinator.ds["vm"]["win11"]["memory"] == 8
+        state = hass.states.get("binary_sensor.truenas_vms_alpine")
+        assert state.state == "off"
+        assert state.attributes["Memory"] is None
 
     run_in_hass(scenario)
 

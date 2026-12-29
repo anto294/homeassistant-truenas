@@ -1290,7 +1290,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
         for uid, vals in self.ds["vm"].items():
-            self.ds["vm"][uid]["memory"] = round(vals["memory"] / 1024 / 1024 / 1024)
+            # In bytes. null is an instance without a limit, as new ones are.
+            if vals["memory"] is not None:
+                self.ds["vm"][uid]["memory"] = round(
+                    vals["memory"] / 1024 / 1024 / 1024
+                )
             self.ds["vm"][uid]["running"] = vals["status"] == "RUNNING"
 
     # ---------------------------

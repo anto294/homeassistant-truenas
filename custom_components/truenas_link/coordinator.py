@@ -1010,9 +1010,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         for uid, raw_pool in raw_pools.items():
             if uid in self.ds["pool"]:
-                errors = topology_errors(raw_pool.get("topology"))
-                self.ds["pool"][uid].update(errors)
-                self.ds["pool"][uid]["pool_errors"] = sum(errors.values())
+                topology = raw_pool.get("topology")
+                errors = topology_errors(topology)
+                total_errors = sum(errors.values())
+                # Without a topology, as for an offline pool, nothing was counted
+                known = topology is not None
+                self.ds["pool"][uid].update(errors if known else dict.fromkeys(errors))
+                self.ds["pool"][uid]["pool_errors"] = total_errors if known else None
 
         # Process pools
         sizes = {

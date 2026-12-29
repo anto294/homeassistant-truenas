@@ -265,8 +265,8 @@ def _offline(pool):
 
 
 @pytest.mark.parametrize("from_the_start", [True, False])
-def test_offline_pool_has_an_unknown_size(run_in_hass, from_the_start):
-    """It is neither full nor as large as it was, and it comes back."""
+def test_offline_pool_has_unknown_values(run_in_hass, from_the_start):
+    """It is neither full nor free of errors, and its values come back with it."""
 
     async def scenario(hass, server):
         server.results = answers("27.0")
@@ -288,11 +288,15 @@ def test_offline_pool_has_an_unknown_size(run_in_hass, from_the_start):
         assert healthy.state == "off"
         assert healthy.attributes["Available"] is None
         assert healthy.attributes["Total"] is None
+        errors = hass.states.get("sensor.truenas_system_tank_errors")
+        assert errors.state == STATE_UNKNOWN
+        assert errors.attributes["Read errors"] is None
 
         server.results = online
         await _refresh(hass, entry)
 
         assert _state(hass, POOL_FREE) == "1000.0"
+        assert _state(hass, "sensor.truenas_system_tank_errors") == "0"
         assert entry.runtime_data.ds["pool"]["1234567890"]["usage"] == 0
 
     run_in_hass(scenario)

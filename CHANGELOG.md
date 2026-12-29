@@ -30,8 +30,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   memory is now unknown, and everything else works.
 - With two or more pools, the dataset entities of a pool that was offline for more
   than an hour were removed until it came back. They now stay, as unavailable.
-- The free space of an offline pool showed 0, or the last value from before. It is now
-  unknown.
+- The free space of an offline pool showed 0, or the last value from before, and its
+  errors showed 0. They are now unknown.
 - After a TrueNAS update installed from Home Assistant, the update entity could stay in
   progress for up to 12 hours, and refuse to install again. It now follows the job on
   TrueNAS, also while the job waits for another one, and the log says why one failed.

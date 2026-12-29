@@ -67,6 +67,18 @@ _VERSION_RE = re.compile(r"(\d+)\.(\d+)")
 
 
 # ---------------------------
+#   _only
+# ---------------------------
+def _only(*fields: str) -> list[Any]:
+    """Return the parameters of a query for some fields of every item.
+
+    The others stay on TrueNAS: they can hold secrets, such as the password of a VM's
+    display, the environment of a container or the notes of an app.
+    """
+    return [[], {"select": list(fields)}]
+
+
+# ---------------------------
 #   scan_status
 # ---------------------------
 def scan_status(pool: dict[str, Any]) -> str:
@@ -1261,7 +1273,24 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         same. The numeric libvirt id that vm.start/vm.stop expect is stored
         in "vm_id".
         """
-        tmp_source = self._seen("vm", "name", await self.api.query("vm.query"))
+        tmp_source = self._seen(
+            "vm",
+            "name",
+            await self.api.query(
+                "vm.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "description",
+                    "vcpus",
+                    "cores",
+                    "threads",
+                    "memory",
+                    "autostart",
+                    "status",
+                ),
+            ),
+        )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
             # them (entities would raise KeyError) or converting them twice.
@@ -1302,7 +1331,23 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     # ---------------------------
     async def _get_vm_virt(self) -> None:
         """Get VMs and containers with virt.instance.query (TrueNAS 25.04)."""
-        tmp_source = self._seen("vm", "id", await self.api.query("virt.instance.query"))
+        tmp_source = self._seen(
+            "vm",
+            "id",
+            await self.api.query(
+                "virt.instance.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "type",
+                    "cpu",
+                    "memory",
+                    "autostart",
+                    "image",
+                    "status",
+                ),
+            ),
+        )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
             # them (entities would raise KeyError) or converting them twice.
@@ -1352,7 +1397,20 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
 
         tmp_source = self._seen(
-            "container", "name", await self.api.query("container.query")
+            "container",
+            "name",
+            await self.api.query(
+                "container.query",
+                params=_only(
+                    "id",
+                    "name",
+                    "description",
+                    "autostart",
+                    "cpuset",
+                    "memory",
+                    "status",
+                ),
+            ),
         )
         if not isinstance(tmp_source, list):
             # Query failed: keep the last known entries instead of dropping
@@ -1401,21 +1459,16 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "cloudsync.query",
-                    params=[
-                        [],
-                        {
-                            "select": [
-                                "id",
-                                "description",
-                                "direction",
-                                "path",
-                                "enabled",
-                                "transfer_mode",
-                                "snapshot",
-                                "job",
-                            ]
-                        },
-                    ],
+                    params=_only(
+                        "id",
+                        "description",
+                        "direction",
+                        "path",
+                        "enabled",
+                        "transfer_mode",
+                        "snapshot",
+                        "job",
+                    ),
                 ),
             ),
             key="id",
@@ -1465,24 +1518,19 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "replication.query",
-                    params=[
-                        [],
-                        {
-                            "select": [
-                                "id",
-                                "name",
-                                "source_datasets",
-                                "target_dataset",
-                                "recursive",
-                                "enabled",
-                                "direction",
-                                "transport",
-                                "auto",
-                                "retention_policy",
-                                "job",
-                            ]
-                        },
-                    ],
+                    params=_only(
+                        "id",
+                        "name",
+                        "source_datasets",
+                        "target_dataset",
+                        "recursive",
+                        "enabled",
+                        "direction",
+                        "transport",
+                        "auto",
+                        "retention_policy",
+                        "job",
+                    ),
                 ),
             ),
             key="id",
@@ -1570,10 +1618,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "id",
                 await self.api.query(
                     "cronjob.query",
-                    params=[
-                        [],
-                        {"select": ["id", "description", "enabled", "schedule"]},
-                    ],
+                    params=_only("id", "description", "enabled", "schedule"),
                 ),
             ),
             key="id",
@@ -1601,7 +1646,25 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Get Apps from TrueNAS."""
         self.ds["app"] = parse_api(
             data=self.ds["app"],
-            source=self._seen("app", "id", await self.api.query("app.query")),
+            source=self._seen(
+                "app",
+                "id",
+                await self.api.query(
+                    "app.query",
+                    params=_only(
+                        "id",
+                        "name",
+                        "human_version",
+                        "version",
+                        "latest_version",
+                        "custom_app",
+                        "upgrade_available",
+                        "image_updates_available",
+                        "portals",
+                        "state",
+                    ),
+                ),
+            ),
             key="id",
             vals=[
                 {"name": "id", "default": 0},

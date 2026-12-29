@@ -13,6 +13,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   removed `service.start`, `service.stop`, `service.restart` and `service.reload` from
   its API and only still answers them for now, which the notes of 2.2.1 missed. The
   actions work as before, and polls no longer wait for them.
+- Home Assistant no longer asks TrueNAS for fields of VMs, containers and apps that it
+  does not use. Some hold secrets, such as the password of a VM's display, which were
+  kept out of the logs but did not need to be sent at all.
 
 ### Fixed
 

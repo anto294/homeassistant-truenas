@@ -7,6 +7,7 @@ import logging
 
 import pytest
 
+from custom_components.truenas_link import coordinator as coordinator_module
 from custom_components.truenas_link.const import TO_REDACT
 from custom_components.truenas_link.apiparser import parse_api
 from custom_components.truenas_link.diagnostics import (
@@ -103,6 +104,78 @@ def test_task_secrets_are_not_requested_and_every_field_still_arrives(
         assert "secret" not in json.dumps(ds, default=str)
         assert "cloud-secret" not in caplog.text
         assert "replication-secret" not in caplog.text
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    ("version", "method", "fields"),
+    [
+        (
+            "25.04",
+            "virt.instance.query",
+            {
+                "vnc_password": FAKE_SECRET,
+                "environment": {"TOKEN": FAKE_SECRET},
+                "raw": {"config": {"environment.TOKEN": FAKE_SECRET}},
+            },
+        ),
+        (
+            "25.10",
+            "vm.query",
+            {
+                "devices": [
+                    {"attributes": {"dtype": "DISPLAY", "password": FAKE_SECRET}}
+                ]
+            },
+        ),
+        ("27.0", "container.query", {"initenv": {"TOKEN": FAKE_SECRET}}),
+        ("27.0", "app.query", {"notes": f"Password: {FAKE_SECRET}"}),
+    ],
+)
+def test_fields_with_secrets_stay_on_truenas(run_in_hass, version, method, fields):
+    """They are not requested, so no redaction has to catch them."""
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        server.results[method][0].update(fields)
+        answered = []
+        respond = server._respond
+
+        def spy(request):
+            answered.append(respond(request))
+            return answered[-1]
+
+        server._respond = spy
+        entry = await async_add_entry(hass)
+
+        assert entry.runtime_data.last_update_success
+        assert FAKE_SECRET in json.dumps(server.results)
+        assert FAKE_SECRET not in json.dumps(answered)
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize("version", ["25.04", "25.10", "27.0"])
+def test_every_field_that_is_read_was_requested(run_in_hass, monkeypatch, version):
+    """A field missing from a selection would show its default, with no error."""
+    missing = set()
+
+    def spy(source=None, vals=None, **kwargs):
+        for item in source if isinstance(source, list) else []:
+            read = {val.get("source", val["name"]).split("/")[0] for val in vals}
+            missing.update(read - set(item))
+
+        return parse_api(source=source, vals=vals, **kwargs)
+
+    monkeypatch.setattr(coordinator_module, "parse_api", spy)
+
+    async def scenario(hass, server):
+        server.results = answers(version)
+        coordinator = (await async_add_entry(hass)).runtime_data
+
+        assert coordinator.ds["vm"]
+        assert missing == set()
 
     run_in_hass(scenario)
 

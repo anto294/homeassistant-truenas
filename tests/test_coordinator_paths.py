@@ -293,6 +293,29 @@ def test_instance_without_a_memory_limit_on_25_04(run_in_hass):
     run_in_hass(scenario)
 
 
+@pytest.mark.parametrize(
+    "checksum",
+    [
+        {"parsed": True, "rawvalue": "on", "value": "ON"},
+        # 27.0 parses it as a yes or no, which leaves nothing for an algorithm
+        {"parsed": None, "rawvalue": "sha256", "value": "SHA256"},
+    ],
+    ids=["on", "sha256"],
+)
+def test_dataset_checksum_is_readable(run_in_hass, checksum):
+    """The attribute is what ZFS says."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        server.results["pool.dataset.query"][0]["checksum"] = checksum
+        await async_add_entry(hass)
+
+        attributes = hass.states.get("sensor.truenas_datasets_tank").attributes
+        assert attributes["Checksum"] == checksum["rawvalue"]
+
+    run_in_hass(scenario)
+
+
 def test_version_that_cannot_be_read_counts_as_the_latest(run_in_hass, caplog):
     """The API of current releases is the most likely to be right."""
 

@@ -35,6 +35,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   their last value until a restart. They are asked for again when TrueNAS comes back.
 - Reloading or removing an entry while one of its actions was running could leave a
   connection to TrueNAS open until Home Assistant stopped.
+- The Checksum attribute of a dataset showed `1`. It now shows what ZFS says, such as
+  `on` or `sha256`.
 - Diagnostics and the debug log hid the serial number of a disk, but not the identifier
   that repeats it. If you attached either to a public issue, you may want to remove it.
 

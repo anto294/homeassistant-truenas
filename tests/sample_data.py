@@ -54,7 +54,7 @@ def _dataset(name: str, used: int) -> dict[str, Any]:
         "deduplication": _parsed(False),
         "atime": _parsed(False),
         "casesensitivity": _parsed("SENSITIVE"),
-        "checksum": _parsed("ON"),
+        "checksum": {**_parsed(True), "rawvalue": "on", "value": "ON"},
         "exec": _parsed(True),
         "sync": _parsed("STANDARD"),
         "compression": _parsed("LZ4"),

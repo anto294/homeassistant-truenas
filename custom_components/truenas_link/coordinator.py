@@ -1119,7 +1119,12 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "source": "casesensitivity/parsed",
                     "default": "unknown",
                 },
-                {"name": "checksum", "source": "checksum/parsed", "default": "unknown"},
+                # Not the parsed value, which is true for "on" and can be null otherwise
+                {
+                    "name": "checksum",
+                    "source": "checksum/rawvalue",
+                    "default": "unknown",
+                },
                 {
                     "name": "exec",
                     "source": "exec/parsed",

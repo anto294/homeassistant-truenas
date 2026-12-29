@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 import html
 import logging
 import re
@@ -187,6 +188,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.stale_entity_polls: dict[str, int] = {}
 
         self._systemstats_errored: list[tuple[str, str | None]] = []
+        # Parts of the poll that failed the last time, to log each once
+        self._failed_parts: set[str] = set()
         # Device registry id of the "System" device, set by async_setup_entry
         self.system_device_id: str | None = None
         self.last_login = 0.0
@@ -229,31 +232,34 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     translation_placeholders={"host": self.host},
                 )
 
-        jobs = [
-            self.get_systeminfo,
-            self.get_systemstats,
-            self.get_alerts,
-            self.get_rebootinfo,
-            self.get_service,
-            self.get_disk,
-            self.get_dataset,
-            self.get_pool,
-            self.get_vm,
-            self.get_cloudsync,
-            self.get_replication,
-            self.get_snapshottask,
-            self.get_app,
-            self.get_container,
-            self.get_cronjob,
-        ]
+        # Nothing works without this one: it has the version, and the name of the device
+        if self.api.connected():
+            await self.get_systeminfo()
 
-        for job in jobs:
+        # Each with the section of ds that it fills, if it has one of its own
+        parts: list[tuple[Callable[[], Awaitable[None]], str | None]] = [
+            (self.get_systemstats, None),
+            (self.get_alerts, None),
+            (self.get_rebootinfo, None),
+            (self.get_service, "service"),
+            (self.get_disk, "disk"),
+            (self.get_dataset, "dataset"),
+            (self.get_pool, "pool"),
+            (self.get_vm, "vm"),
+            (self.get_cloudsync, "cloudsync"),
+            (self.get_replication, "replication"),
+            (self.get_snapshottask, "snapshottask"),
+            (self.get_app, "app"),
+            (self.get_container, "container"),
+            (self.get_cronjob, "cronjob"),
+        ]
+        for part, section in parts:
             if self.api.connected():
-                await job()
+                await self._async_run_part(part, section)
 
         delta = datetime.now().replace(microsecond=0) - self.last_updatecheck_update
         if self.api.connected() and delta.total_seconds() > 60 * 60 * 12:
-            await self.get_updatecheck()
+            await self._async_run_part(self.get_updatecheck, None)
             self.last_updatecheck_update = datetime.now().replace(microsecond=0)
 
         if not self.api.connected():
@@ -265,6 +271,44 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._forget_stale_items()
         return self.ds
+
+    # ---------------------------
+    #   _async_run_part
+    # ---------------------------
+    async def _async_run_part(
+        self, part: Callable[[], Awaitable[None]], section: str | None
+    ) -> None:
+        """Run a part of the poll, so that a surprise in it does not end the others.
+
+        TrueNAS can answer something that no release did before. That section then keeps
+        what it had, as if the query had failed: half of an answer could show a VM as
+        stopped that is running. It is logged once, with what is needed to report it.
+        """
+        name = section or getattr(part, "__name__", "").removeprefix("get_")
+        before = {uid: {**vals} for uid, vals in self.ds.get(section or "", {}).items()}
+        seen = self.present.get(section or "")
+        try:
+            await part()
+        except Exception:
+            if section:
+                self.ds[section] = before
+                self.answered.discard(section)
+                self.present.pop(section, None)
+                if seen is not None:
+                    self.present[section] = seen
+
+            if name not in self._failed_parts:
+                self._failed_parts.add(name)
+                _LOGGER.exception(
+                    "TrueNAS %s sent something unexpected for %s, which keeps its last "
+                    "values. Please report this, with the debug log",
+                    self.host,
+                    name,
+                )
+        else:
+            if name in self._failed_parts:
+                self._failed_parts.discard(name)
+                _LOGGER.info("TrueNAS %s: %s works again", self.host, name)
 
     # ---------------------------
     #   _seen

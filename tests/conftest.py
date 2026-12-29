@@ -7,6 +7,7 @@ from types import MappingProxyType, SimpleNamespace
 import asyncio
 import inspect
 import json
+import logging
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -33,6 +34,7 @@ import pytest
 import custom_components
 from custom_components.truenas_link.api import TrueNASAPI
 from custom_components.truenas_link.const import DOMAIN
+from custom_components.truenas_link.coordinator import TrueNASCoordinator
 
 # A responder returns this for a request that TrueNAS never answers
 NO_ANSWER = object()
@@ -278,11 +280,33 @@ def real_connection_test(host: str, verify_ssl: bool = False) -> tuple[bool, str
 # ---------------------------
 #   run_in_hass
 # ---------------------------
-@pytest.fixture
-def run_in_hass() -> Callable[[Callable[..., Awaitable[None]]], None]:
-    """Return a runner for a scenario on a real core and a fake TrueNAS."""
+class _UnexpectedErrors(logging.Handler):
+    """Collect the errors that the coordinator logs, and survives in real life."""
 
-    def _run(scenario: Callable[..., Awaitable[None]]) -> None:
+    def __init__(self) -> None:
+        """Start without any."""
+        super().__init__(logging.ERROR)
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Keep the message and the error, if there was one."""
+        if record.exc_info:
+            self.messages.append(f"{record.getMessage()}: {record.exc_info[1]!r}")
+
+
+@pytest.fixture
+def run_in_hass() -> Callable[..., None]:
+    """Return a runner for a scenario on a real core and a fake TrueNAS.
+
+    An unexpected error in a poll also fails the test, unless it is about one.
+    """
+
+    def _run(
+        scenario: Callable[..., Awaitable[None]], *, may_fail: bool = False
+    ) -> None:
+        failed = _UnexpectedErrors()
+        logger = logging.getLogger(TrueNASCoordinator.__module__)
+
         async def main() -> None:
             hass = await _async_start_hass()
             server = FakeTrueNAS()
@@ -295,7 +319,13 @@ def run_in_hass() -> Callable[[Callable[..., Awaitable[None]]], None]:
             finally:
                 await hass.async_stop(force=True)
 
-        asyncio.run(main())
+        logger.addHandler(failed)
+        try:
+            asyncio.run(main())
+        finally:
+            logger.removeHandler(failed)
+
+        assert may_fail or not failed.messages, failed.messages
 
     return _run
 

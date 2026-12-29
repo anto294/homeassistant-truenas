@@ -21,6 +21,12 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   stored each of them again every minute: on a system with 29 datasets that was 24 of 47
   entities per poll, for a number that the free space sensor of the pool has already.
 
+### Fixed
+
+- If TrueNAS sends something unexpected for one kind of item, such as the VMs, only that
+  keeps its last values, and the log says so. Before, every entity became unavailable, or
+  the integration did not load at all, as with some containers of 25.04 until 2.3.0b1.
+
 ## [2.3.0b1] - 2026-12-29
 
 A pre-release with what several reviews of the whole integration found. It was tested

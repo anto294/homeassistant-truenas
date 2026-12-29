@@ -192,6 +192,32 @@ def test_app_can_be_upgraded_again(run_in_hass):
     run_in_hass(scenario)
 
 
+def test_app_that_truenas_stopped_to_upgrade_it(run_in_hass):
+    """TrueNAS stops an app before it pulls the new image. It is not up to date yet."""
+
+    async def scenario(hass, server):
+        _, coordinator = await _setup(hass, server, "27.0")
+        plex = server.results["app.query"][0]
+        server.results["app.upgrade"] = 42
+        server.results["core.get_jobs"] = [_job("app.upgrade", percent=50)]
+        await _install(hass, PLEX_UPDATE)
+
+        plex["state"] = "STOPPED"
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(PLEX_UPDATE).state == "on"
+        assert _progress(hass, PLEX_UPDATE) == (True, 50)
+
+        # It failed, and the app is still stopped, so there is nothing to install
+        server.results["core.get_jobs"] = [_job("app.upgrade", "FAILED", 50)]
+        await _refresh(hass, coordinator)
+
+        assert hass.states.get(PLEX_UPDATE).state == "off"
+        assert _progress(hass, PLEX_UPDATE) == (False, None)
+
+    run_in_hass(scenario)
+
+
 def test_jobs_are_only_read_during_an_update(run_in_hass):
     """Polls stay as light as they were."""
 

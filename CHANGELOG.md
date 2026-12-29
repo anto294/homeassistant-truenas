@@ -25,6 +25,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - When TrueNAS closed the connection between two polls, all entities were unavailable for a
   minute, although it was there. It does so when its web interface starts again, to apply a
   setting or a new certificate. The next poll now connects again.
+- While TrueNAS updated an app, its update entity could say that the app was up to date.
+  TrueNAS stops the app before it downloads the new image, and a stopped app has no update.
+  It now stays on until the update is over.
 
 ## [2.3.0b3] - 2026-12-29
 

@@ -185,5 +185,89 @@
             "title": "Dva záznamy TrueNAS sa pripájajú k rovnakému systému",
             "description": "„{entry}“ a „{other}“ sa pripájajú k rovnakému systému TrueNAS. Oba fungujú ďalej, ale dotazujú sa ho dvakrát. Odstráňte ten, ktorý nepotrebujete, v časti Nastavenia → Zariadenia a služby → TrueNAS Link. Toto upozornenie zmizne spolu s ním."
         }
+    },
+    "services": {
+        "cloudsync_run": {
+            "name": "Spustiť úlohu cloudovej synchronizácie",
+            "description": "Spustí úlohu cloudovej synchronizácie. Použite na senzor úlohy."
+        },
+        "cloudsync_abort": {
+            "name": "Prerušiť úlohu cloudovej synchronizácie",
+            "description": "Zastaví prebiehajúcu úlohu cloudovej synchronizácie. Použite na senzor úlohy."
+        },
+        "pool_scrub_start": {
+            "name": "Spustiť scrub poolu",
+            "description": "Spustí scrub alebo obnoví pozastavený. Použite na senzor kontroly poolu."
+        },
+        "pool_scrub_pause": {
+            "name": "Pozastaviť scrub poolu",
+            "description": "Pozastaví prebiehajúci scrub. Použite na senzor kontroly poolu."
+        },
+        "pool_scrub_stop": {
+            "name": "Zastaviť scrub poolu",
+            "description": "Zastaví prebiehajúci alebo pozastavený scrub. Použite na senzor kontroly poolu."
+        },
+        "replication_run": {
+            "name": "Spustiť úlohu replikácie",
+            "description": "Spustí úlohu replikácie. Použite na senzor úlohy."
+        },
+        "dataset_snapshot": {
+            "name": "Vytvoriť snímku datasetu",
+            "description": "Vytvorí snímku datasetu. Použite na senzor datasetu."
+        },
+        "system_reboot": {
+            "name": "Reštartovať TrueNAS",
+            "description": "Reštartuje systém TrueNAS. Použite na jeho senzor doby prevádzky."
+        },
+        "system_shutdown": {
+            "name": "Vypnúť TrueNAS",
+            "description": "Vypne systém TrueNAS. Použite na jeho senzor doby prevádzky."
+        },
+        "service_start": {
+            "name": "Spustiť službu",
+            "description": "Spustí službu TrueNAS. Použite na binárny senzor služby."
+        },
+        "service_stop": {
+            "name": "Zastaviť službu",
+            "description": "Zastaví službu TrueNAS. Použite na binárny senzor služby."
+        },
+        "service_restart": {
+            "name": "Reštartovať službu",
+            "description": "Reštartuje službu TrueNAS. Použite na binárny senzor služby."
+        },
+        "service_reload": {
+            "name": "Znova načítať službu",
+            "description": "Znova načíta konfiguráciu služby TrueNAS. Použite na binárny senzor služby."
+        },
+        "vm_start": {
+            "name": "Spustiť VM",
+            "description": "Spustí virtuálny počítač. Použite na binárny senzor VM.",
+            "fields": {
+                "overcommit": {
+                    "name": "Prekročiť pamäť",
+                    "description": "Spustí VM, aj keď nie je dosť voľnej pamäte."
+                }
+            }
+        },
+        "vm_stop": {
+            "name": "Zastaviť VM",
+            "description": "Vypne virtuálny počítač. Použite na binárny senzor VM."
+        },
+        "container_start": {
+            "name": "Spustiť kontajner",
+            "description": "Spustí kontajner, v TrueNAS 27.0 a novšom. Použite na binárny senzor kontajnera."
+        },
+        "container_stop": {
+            "name": "Zastaviť kontajner",
+            "description": "Zastaví kontajner, v TrueNAS 27.0 a novšom. Použite na binárny senzor kontajnera."
+        },
+        "app_start": {
+            "name": "Spustiť aplikáciu",
+            "description": "Spustí aplikáciu. Použite na binárny senzor aplikácie."
+        },
+        "app_stop": {
+            "name": "Zastaviť aplikáciu",
+            "description": "Zastaví aplikáciu. Použite na binárny senzor aplikácie."
+        }
     }
 }

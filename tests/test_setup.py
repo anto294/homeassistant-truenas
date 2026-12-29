@@ -86,7 +86,8 @@ def test_failed_setup_closes_the_connection(run_in_hass):
 
     async def scenario(hass, server):
         with patch(
-            "custom_components.truenas_link.coordinator.TrueNASCoordinator.get_disk",
+            "custom_components.truenas_link.coordinator."
+            "TrueNASCoordinator.get_systeminfo",
             side_effect=ValueError("unexpected payload"),
         ):
             entry = await async_add_entry(hass)
@@ -94,7 +95,7 @@ def test_failed_setup_closes_the_connection(run_in_hass):
         assert entry.state is ConfigEntryState.SETUP_RETRY
         assert server.open_sockets == 0
 
-    run_in_hass(scenario)
+    run_in_hass(scenario, may_fail=True)
 
 
 def test_wrong_key_during_setup_leaves_no_connection(run_in_hass):

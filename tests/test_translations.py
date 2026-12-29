@@ -6,7 +6,12 @@ import json
 from pathlib import Path
 import re
 
+from homeassistant.generated.languages import LANGUAGES as HOME_ASSISTANT_LANGUAGES
+from homeassistant.helpers.translation import async_get_translations
 import pytest
+import yaml
+
+from custom_components.truenas_link.const import DOMAIN
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "truenas_link"
 LANGUAGES = sorted(path.name for path in (COMPONENT / "translations").glob("*.json"))
@@ -38,10 +43,25 @@ def test_all_languages_are_checked():
         "en.json",
         "es.json",
         "it.json",
-        "pt_BR.json",
+        "pt-BR.json",
         "ru.json",
         "sk.json",
     ]
+
+
+def test_home_assistant_loads_every_language(run_in_hass):
+    """It looks for a file by its own code of the language, and else shows English."""
+
+    async def scenario(hass, server):
+        key = f"component.{DOMAIN}.entity.sensor.system_uptime.name"
+        for language in LANGUAGES:
+            code = language.removesuffix(".json")
+            assert code in HOME_ASSISTANT_LANGUAGES
+            texts = await async_get_translations(hass, code, "entity", [DOMAIN])
+            own = _load(COMPONENT / "translations" / language)
+            assert texts[key] == own["entity.sensor.system_uptime.name"], language
+
+    run_in_hass(scenario)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -61,6 +81,22 @@ def test_placeholders_are_the_same_in_each_text(language):
         assert set(re.findall(r"{(\w+)}", texts[key])) == set(
             re.findall(r"{(\w+)}", text)
         ), key
+
+
+def test_every_action_has_its_texts():
+    """The action picker shows the bare key of an action without them."""
+    actions = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
+    expected = set()
+    for action, definition in actions.items():
+        for path in (
+            action,
+            *(f"{action}.fields.{f}" for f in definition.get("fields", {})),
+        ):
+            expected |= {f"services.{path}.name", f"services.{path}.description"}
+
+    assert {key for key in SOURCE if key.startswith("services.")} == expected
+    # In one place only
+    assert not {"name", "description"} & {key for a in actions.values() for key in a}
 
 
 def test_english_file_is_the_same_as_strings_json():

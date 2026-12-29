@@ -13,6 +13,8 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   API version that both know. TrueNAS keeps serving older versions next to its own, so
   an upgrade should not break the integration, not even TrueNAS 28, which is to remove
   the way it logs in. Nothing changes on 25.04, 25.10 and 27.0.
+- The actions have their names and descriptions in Italian, Portuguese (Brazil), Russian,
+  Slovak and Spanish too, and each says which entity to use it on.
 
 ### Changed
 
@@ -20,6 +22,23 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   four digits. Every write to a pool changed them on all its datasets, so Home Assistant
   stored each of them again every minute: on a system with 29 datasets that was 24 of 47
   entities per poll, for a number that the free space sensor of the pool has already.
+- Datasets are asked for without what is not used, above all without the datasets below
+  each one, which TrueNAS lists again inside it. With many hundreds of datasets the
+  answer could come close to the 16 MB that the integration accepts.
+
+### Removed
+
+- The Image attribute of VMs on TrueNAS 25.10 and later, where it always said `unknown`.
+
+### Fixed
+
+- The Portuguese (Brazil) translation was never shown, because its file had a name that
+  Home Assistant does not look for. Everything was in English instead.
+- If TrueNAS sends something unexpected for one kind of item, such as the VMs, only that
+  keeps its last values, and the log says so. Before, every entity became unavailable, or
+  the integration did not load at all, as with some containers of 25.04 until 2.3.0b1.
+- Dates in attributes that TrueNAS does not have, such as when a pool was last scrubbed or
+  a task last ran, are empty instead of `0`.
 
 ## [2.3.0b1] - 2026-12-29
 

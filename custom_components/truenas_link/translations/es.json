@@ -185,5 +185,89 @@
             "title": "Dos entradas de TrueNAS se conectan al mismo sistema",
             "description": "\"{entry}\" y \"{other}\" se conectan al mismo sistema TrueNAS. Ambas siguen funcionando, pero lo consultan dos veces. Elimine la que no necesite en Ajustes → Dispositivos y servicios → TrueNAS Link. Este aviso desaparecerá con ella."
         }
+    },
+    "services": {
+        "cloudsync_run": {
+            "name": "Ejecutar tarea de sincronización en la nube",
+            "description": "Ejecuta una tarea de sincronización en la nube. Úsela en el sensor de la tarea."
+        },
+        "cloudsync_abort": {
+            "name": "Cancelar tarea de sincronización en la nube",
+            "description": "Detiene una tarea de sincronización en la nube en curso. Úsela en el sensor de la tarea."
+        },
+        "pool_scrub_start": {
+            "name": "Iniciar scrub del pool",
+            "description": "Inicia un scrub o reanuda uno en pausa. Úsela en el sensor de análisis del pool."
+        },
+        "pool_scrub_pause": {
+            "name": "Pausar scrub del pool",
+            "description": "Pausa un scrub en curso. Úsela en el sensor de análisis del pool."
+        },
+        "pool_scrub_stop": {
+            "name": "Detener scrub del pool",
+            "description": "Detiene un scrub en curso o en pausa. Úsela en el sensor de análisis del pool."
+        },
+        "replication_run": {
+            "name": "Ejecutar tarea de replicación",
+            "description": "Ejecuta una tarea de replicación. Úsela en el sensor de la tarea."
+        },
+        "dataset_snapshot": {
+            "name": "Crear instantánea del dataset",
+            "description": "Crea una instantánea de un dataset. Úsela en el sensor del dataset."
+        },
+        "system_reboot": {
+            "name": "Reiniciar TrueNAS",
+            "description": "Reinicia el sistema TrueNAS. Úsela en su sensor de tiempo de actividad."
+        },
+        "system_shutdown": {
+            "name": "Apagar TrueNAS",
+            "description": "Apaga el sistema TrueNAS. Úsela en su sensor de tiempo de actividad."
+        },
+        "service_start": {
+            "name": "Iniciar servicio",
+            "description": "Inicia un servicio de TrueNAS. Úsela en el sensor binario del servicio."
+        },
+        "service_stop": {
+            "name": "Detener servicio",
+            "description": "Detiene un servicio de TrueNAS. Úsela en el sensor binario del servicio."
+        },
+        "service_restart": {
+            "name": "Reiniciar servicio",
+            "description": "Reinicia un servicio de TrueNAS. Úsela en el sensor binario del servicio."
+        },
+        "service_reload": {
+            "name": "Recargar servicio",
+            "description": "Recarga la configuración de un servicio de TrueNAS. Úsela en el sensor binario del servicio."
+        },
+        "vm_start": {
+            "name": "Iniciar VM",
+            "description": "Inicia una máquina virtual. Úsela en el sensor binario de la VM.",
+            "fields": {
+                "overcommit": {
+                    "name": "Sobreasignar memoria",
+                    "description": "Inicia la VM aunque no haya suficiente memoria libre."
+                }
+            }
+        },
+        "vm_stop": {
+            "name": "Detener VM",
+            "description": "Apaga una máquina virtual. Úsela en el sensor binario de la VM."
+        },
+        "container_start": {
+            "name": "Iniciar contenedor",
+            "description": "Inicia un contenedor, en TrueNAS 27.0 y posteriores. Úsela en el sensor binario del contenedor."
+        },
+        "container_stop": {
+            "name": "Detener contenedor",
+            "description": "Detiene un contenedor, en TrueNAS 27.0 y posteriores. Úsela en el sensor binario del contenedor."
+        },
+        "app_start": {
+            "name": "Iniciar aplicación",
+            "description": "Inicia una aplicación. Úsela en el sensor binario de la aplicación."
+        },
+        "app_stop": {
+            "name": "Detener aplicación",
+            "description": "Detiene una aplicación. Úsela en el sensor binario de la aplicación."
+        }
     }
 }

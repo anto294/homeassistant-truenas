@@ -308,6 +308,7 @@ TrueNAS nightly and development builds can change the API at any time; some feat
 - **The entry's name cannot change**, because entity IDs are built from it.
 - **Last scrub** only knows a pool's latest scan, because that is all TrueNAS reports. After a resilver, and a restart of Home Assistant, it stays unknown until the next scrub finishes.
 - **Temperatures** are unknown where TrueNAS has none, such as virtual disks and virtual CPUs.
+- **Names that differ only in punctuation or case**, such as the datasets `tank/a-b` and `tank/a/b`, get one entity between them, because entity IDs cannot tell them apart. Home Assistant logs that it ignores the others.
 - **Renaming TrueNAS** leaves an empty **System** device. See [Troubleshooting](#troubleshooting).
 - **Deleting the last item of a section**, such as the only VM, does not remove its entity automatically, because an empty list can also be Docker restarting. Delete its device by hand.
 - **Cloud sync and replication** show the state of their last job, and TrueNAS may forget it after a reboot, so they can be unknown until the next run.

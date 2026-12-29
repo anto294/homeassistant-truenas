@@ -185,5 +185,89 @@
             "title": "Duas entradas do TrueNAS se conectam ao mesmo sistema",
             "description": "\"{entry}\" e \"{other}\" se conectam ao mesmo sistema TrueNAS. Ambas continuam funcionando, mas o consultam duas vezes. Remova a que você não precisa em Configurações → Dispositivos e serviços → TrueNAS Link. Este aviso desaparecerá com ela."
         }
+    },
+    "services": {
+        "cloudsync_run": {
+            "name": "Executar tarefa de sincronização em nuvem",
+            "description": "Executa uma tarefa de sincronização em nuvem. Use no sensor da tarefa."
+        },
+        "cloudsync_abort": {
+            "name": "Cancelar tarefa de sincronização em nuvem",
+            "description": "Interrompe uma tarefa de sincronização em nuvem em execução. Use no sensor da tarefa."
+        },
+        "pool_scrub_start": {
+            "name": "Iniciar scrub do pool",
+            "description": "Inicia um scrub ou retoma um em pausa. Use no sensor de varredura do pool."
+        },
+        "pool_scrub_pause": {
+            "name": "Pausar scrub do pool",
+            "description": "Pausa um scrub em execução. Use no sensor de varredura do pool."
+        },
+        "pool_scrub_stop": {
+            "name": "Parar scrub do pool",
+            "description": "Para um scrub em execução ou em pausa. Use no sensor de varredura do pool."
+        },
+        "replication_run": {
+            "name": "Executar tarefa de replicação",
+            "description": "Executa uma tarefa de replicação. Use no sensor da tarefa."
+        },
+        "dataset_snapshot": {
+            "name": "Criar snapshot do dataset",
+            "description": "Cria um snapshot de um dataset. Use no sensor do dataset."
+        },
+        "system_reboot": {
+            "name": "Reiniciar o TrueNAS",
+            "description": "Reinicia o sistema TrueNAS. Use no sensor de tempo de atividade dele."
+        },
+        "system_shutdown": {
+            "name": "Desligar o TrueNAS",
+            "description": "Desliga o sistema TrueNAS. Use no sensor de tempo de atividade dele."
+        },
+        "service_start": {
+            "name": "Iniciar serviço",
+            "description": "Inicia um serviço do TrueNAS. Use no sensor binário do serviço."
+        },
+        "service_stop": {
+            "name": "Parar serviço",
+            "description": "Para um serviço do TrueNAS. Use no sensor binário do serviço."
+        },
+        "service_restart": {
+            "name": "Reiniciar serviço",
+            "description": "Reinicia um serviço do TrueNAS. Use no sensor binário do serviço."
+        },
+        "service_reload": {
+            "name": "Recarregar serviço",
+            "description": "Recarrega a configuração de um serviço do TrueNAS. Use no sensor binário do serviço."
+        },
+        "vm_start": {
+            "name": "Iniciar VM",
+            "description": "Inicia uma máquina virtual. Use no sensor binário da VM.",
+            "fields": {
+                "overcommit": {
+                    "name": "Exceder a memória",
+                    "description": "Inicia a VM mesmo sem memória livre suficiente."
+                }
+            }
+        },
+        "vm_stop": {
+            "name": "Parar VM",
+            "description": "Desliga uma máquina virtual. Use no sensor binário da VM."
+        },
+        "container_start": {
+            "name": "Iniciar contêiner",
+            "description": "Inicia um contêiner, no TrueNAS 27.0 e posteriores. Use no sensor binário do contêiner."
+        },
+        "container_stop": {
+            "name": "Parar contêiner",
+            "description": "Para um contêiner, no TrueNAS 27.0 e posteriores. Use no sensor binário do contêiner."
+        },
+        "app_start": {
+            "name": "Iniciar aplicativo",
+            "description": "Inicia um aplicativo. Use no sensor binário do aplicativo."
+        },
+        "app_stop": {
+            "name": "Parar aplicativo",
+            "description": "Para um aplicativo. Use no sensor binário do aplicativo."
+        }
     }
 }

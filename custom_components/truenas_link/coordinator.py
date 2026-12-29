@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 import html
 import logging
 import re
@@ -73,7 +74,7 @@ def _only(*fields: str) -> list[Any]:
     """Return the parameters of a query for some fields of every item.
 
     The others stay on TrueNAS: they can hold secrets, such as the password of a VM's
-    display, the environment of a container or the notes of an app.
+    display, the environment of a container or the notes of an app, or be large.
     """
     return [[], {"select": list(fields)}]
 
@@ -187,6 +188,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.stale_entity_polls: dict[str, int] = {}
 
         self._systemstats_errored: list[tuple[str, str | None]] = []
+        # Parts of the poll that failed the last time, to log each once
+        self._failed_parts: set[str] = set()
         # Device registry id of the "System" device, set by async_setup_entry
         self.system_device_id: str | None = None
         self.last_login = 0.0
@@ -229,31 +232,36 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     translation_placeholders={"host": self.host},
                 )
 
-        jobs = [
-            self.get_systeminfo,
-            self.get_systemstats,
-            self.get_alerts,
-            self.get_rebootinfo,
-            self.get_service,
-            self.get_disk,
-            self.get_dataset,
-            self.get_pool,
-            self.get_vm,
-            self.get_cloudsync,
-            self.get_replication,
-            self.get_snapshottask,
-            self.get_app,
-            self.get_container,
-            self.get_cronjob,
-        ]
+        # Nothing works without this one: it has the version, and the name of the device
+        if self.api.connected():
+            await self.get_systeminfo()
 
-        for job in jobs:
+        # Each with the section of ds that it fills, if it has one of its own
+        parts: list[tuple[Callable[[], Awaitable[None]], str | None]] = [
+            (self.get_interface, "interface"),
+            # After the interfaces, as each has a graph
+            (self.get_systemstats, None),
+            (self.get_alerts, None),
+            (self.get_rebootinfo, None),
+            (self.get_service, "service"),
+            (self.get_disk, "disk"),
+            (self.get_dataset, "dataset"),
+            (self.get_pool, "pool"),
+            (self.get_vm, "vm"),
+            (self.get_cloudsync, "cloudsync"),
+            (self.get_replication, "replication"),
+            (self.get_snapshottask, "snapshottask"),
+            (self.get_app, "app"),
+            (self.get_container, "container"),
+            (self.get_cronjob, "cronjob"),
+        ]
+        for part, section in parts:
             if self.api.connected():
-                await job()
+                await self._async_run_part(part, section)
 
         delta = datetime.now().replace(microsecond=0) - self.last_updatecheck_update
         if self.api.connected() and delta.total_seconds() > 60 * 60 * 12:
-            await self.get_updatecheck()
+            await self._async_run_part(self.get_updatecheck, None)
             self.last_updatecheck_update = datetime.now().replace(microsecond=0)
 
         if not self.api.connected():
@@ -265,6 +273,44 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self._forget_stale_items()
         return self.ds
+
+    # ---------------------------
+    #   _async_run_part
+    # ---------------------------
+    async def _async_run_part(
+        self, part: Callable[[], Awaitable[None]], section: str | None
+    ) -> None:
+        """Run a part of the poll, so that a surprise in it does not end the others.
+
+        TrueNAS can answer something that no release did before. That section then keeps
+        what it had, as if the query had failed: half of an answer could show a VM as
+        stopped that is running. It is logged once, with what is needed to report it.
+        """
+        name = section or getattr(part, "__name__", "").removeprefix("get_")
+        before = {uid: {**vals} for uid, vals in self.ds.get(section or "", {}).items()}
+        seen = self.present.get(section or "")
+        try:
+            await part()
+        except Exception:
+            if section:
+                self.ds[section] = before
+                self.answered.discard(section)
+                self.present.pop(section, None)
+                if seen is not None:
+                    self.present[section] = seen
+
+            if name not in self._failed_parts:
+                self._failed_parts.add(name)
+                _LOGGER.exception(
+                    "TrueNAS %s sent something unexpected for %s, which keeps its last "
+                    "values. Please report this, with the debug log",
+                    self.host,
+                    name,
+                )
+        else:
+            if name in self._failed_parts:
+                self._failed_parts.discard(name)
+                _LOGGER.info("TrueNAS %s: %s works again", self.host, name)
 
     # ---------------------------
     #   _seen
@@ -410,6 +456,11 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 self.ds["system_info"]["uptimeEpoch"] = boot_time
 
+    # ---------------------------
+    #   get_interface
+    # ---------------------------
+    async def get_interface(self) -> None:
+        """Get network interfaces from TrueNAS."""
         self.ds["interface"] = parse_api(
             data=self.ds["interface"],
             source=self._seen(
@@ -924,13 +975,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "scrub_start",
                     "source": "scan/start_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "scrub_end",
                     "source": "scan/end_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
@@ -977,13 +1028,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "scrub_start",
                     "source": "scan/start_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "scrub_end",
                     "source": "scan/end_time/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
@@ -1085,7 +1136,34 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.ds["dataset"] = parse_api(
             data=self.ds["dataset"],
             source=self._seen(
-                "dataset", "id", await self.api.query("pool.dataset.query")
+                "dataset",
+                "id",
+                # Without this, a dataset also holds all those below it
+                await self.api.query(
+                    "pool.dataset.query",
+                    params=_only(
+                        "id",
+                        "type",
+                        "name",
+                        "pool",
+                        "mountpoint",
+                        "deduplication",
+                        "atime",
+                        "casesensitivity",
+                        "checksum",
+                        "exec",
+                        "sync",
+                        "compression",
+                        "compressratio",
+                        "quota",
+                        "copies",
+                        "readonly",
+                        "recordsize",
+                        "encryption_algorithm",
+                        "used",
+                        "available",
+                    ),
+                ),
             ),
             key="id",
             vals=[
@@ -1323,7 +1401,8 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             vm = self.ds["vm"][uid]
             vm["id"] = uid
             vm["type"] = "VM"
-            vm["image"] = "unknown"
+            # Only an instance of 25.04 has one, so nothing to keep after an upgrade
+            vm.pop("image", None)
             vm["cpu"] = vals["vcpus"] * vals["cores"] * vals["threads"]
             # vm.query reports memory in MiB, the sensor exposes GiB
             vm["memory"] = round(vals["memory"] / 1024, 1)
@@ -1487,13 +1566,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "time_started",
                     "source": "job/time_started/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "time_finished",
                     "source": "job/time_finished/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {"name": "job_percent", "source": "job/progress/percent", "default": 0},
@@ -1552,13 +1631,13 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "time_started",
                     "source": "job/time_started/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {
                     "name": "time_finished",
                     "source": "job/time_finished/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
                 {"name": "job_percent", "source": "job/progress/percent", "default": 0},
@@ -1595,7 +1674,7 @@ class TrueNASCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 {
                     "name": "datetime",
                     "source": "state/datetime/$date",
-                    "default": 0,
+                    "default": None,
                     "convert": "utc_from_timestamp",
                 },
             ],

@@ -15,6 +15,7 @@ from custom_components.truenas_link.diagnostics import (
 from custom_components.truenas_link.helper import redact_secrets
 
 from .conftest import async_add_entry
+from .sample_data import answers
 
 API_LOGGER = "custom_components.truenas_link.api"
 PARSER_LOGGER = "custom_components.truenas_link.apiparser"
@@ -222,6 +223,48 @@ def test_diagnostics_hide_what_identifies_the_system(run_in_hass):
         assert ds["system_info"]["hostname"] == "my-nas"
 
     run_in_hass(scenario)
+
+
+def test_disk_serials_stay_out_of_logs_and_diagnostics(run_in_hass, caplog):
+    """The identifier of a disk repeats its serial, and is the key of its data."""
+
+    async def scenario(hass, server):
+        server.results = answers("27.0")
+        serials = ("WD-WX12D34567AB", "S4EVNX0N123456")
+        first, second = server.results["disk.query"]
+        first.update(serial=serials[0], identifier=f"{{serial_lunid}}{serials[0]}_5001")
+        second.update(serial=serials[1], identifier=f"{{serial}}{serials[1]}")
+
+        with caplog.at_level(logging.DEBUG):
+            entry = await async_add_entry(hass)
+        result = await async_get_config_entry_diagnostics(hass, entry)
+
+        text = json.dumps(result, default=str)
+        for serial in serials:
+            assert serial not in caplog.text
+            assert serial not in text
+        # What helps to find a problem is still there, for each disk
+        assert [
+            (disk["name"], disk["identifier"], disk["temperature"])
+            for disk in result["data"]["disk"]
+        ] == [
+            ("sda", "{serial_lunid}**REDACTED**", 33),
+            ("nvme0n1", "{serial}**REDACTED**", 41),
+        ]
+        # The data in use keeps its values
+        assert first["identifier"] in entry.runtime_data.ds["disk"]
+
+    run_in_hass(scenario)
+
+
+@pytest.mark.parametrize(
+    "identifier", ["{uuid}abc-DEF", "{devicename}sda", "eno1", None], ids=str
+)
+def test_identifiers_without_a_serial_stay_readable(identifier):
+    """Such as the interface that a graph is about."""
+    data = [{"name": "interface", "identifier": identifier}]
+
+    assert redact_secrets(data) == data
 
 
 def test_app_notes_stay_out_of_logs_entities_and_diagnostics(run_in_hass, caplog):

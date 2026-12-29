@@ -182,9 +182,11 @@ Most entities expose extra details as attributes (for example pool scrub state, 
 
 ## Actions
 
-All actions target an entity of this integration, given as `target`, and need the Administrator access level. On a read-only entity, or on an entity the action is not meant for, they give an error and send nothing to TrueNAS. If the entity's entry is not loaded, for example because TrueNAS is unreachable at startup, the action does nothing and Home Assistant logs that the entity is not available.
+All actions target an entity of this integration, given as `target`, and need the Administrator access level. On a read-only entity, or on an entity the action is not meant for, they give an error and send nothing to TrueNAS.
 
-An action also gives an error if TrueNAS refuses it, cannot be reached, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
+**On an unavailable entity, Home Assistant skips an action without an error**, and only logs a warning. That is the case while TrueNAS cannot be reached, or while its entry is not loaded. If it matters that the action runs, wait for the entity first, as the example for a UPS below does.
+
+An action also gives an error if TrueNAS refuses it, if it has stopped answering since the last poll, or if it does not apply, such as starting a running VM. In an automation, use `continue_on_error: true` on a step that may fail without stopping the rest. Actions that start a job only report failures in starting it, except the service actions, which wait until the service is done.
 
 `vm_start`'s `overcommit` is the only parameter. The other actions take none.
 
@@ -249,6 +251,9 @@ triggers:
     entity_id: sensor.ups_battery
     below: 20
 actions:
+  # Home Assistant skips an action on an entity that is unavailable
+  - wait_template: "{{ has_value('sensor.truenas_system_uptime') }}"
+    timeout: "00:05:00"
   - action: truenas_link.system_shutdown
     target:
       entity_id: sensor.truenas_system_uptime

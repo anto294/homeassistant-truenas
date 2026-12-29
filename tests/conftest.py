@@ -89,6 +89,11 @@ class FakeWebSocket:
                 response if isinstance(response, str) else json.dumps(response)
             )
 
+    def get_extra_info(self, name: str) -> object | None:
+        """Return the socket, or None once the connection is over, as aiohttp does."""
+        assert name == "socket"
+        return None if self.closed else self
+
     async def recv(self) -> str:
         """Return the response queued by the last send()."""
         if not self._pending:

@@ -22,6 +22,9 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
   the ARC size.
 - The diagnostics no longer contain the address of TrueNAS, which was left in the web page
   of each app.
+- When TrueNAS closed the connection between two polls, all entities were unavailable for a
+  minute, although it was there. It does so when its web interface starts again, to apply a
+  setting or a new certificate. The next poll now connects again.
 
 ## [2.3.0b3] - 2026-12-29
 

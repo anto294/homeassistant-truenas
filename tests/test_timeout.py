@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import asyncio
 from datetime import UTC, datetime, timedelta
 import json
+import socket
 import ssl
 import threading
 import time
@@ -478,6 +479,28 @@ def test_closed_connection_ends_the_call():
         assert not api.connected()
 
     _run_real(scenario, "query.hang")
+
+
+def test_connection_that_closes_while_nobody_reads_is_noticed():
+    """aiohttp itself still calls it open then, so the next poll would fail on it."""
+
+    async def scenario(api, handlers):
+        assert await api.connect()
+        assert api.connected()
+
+        # As TrueNAS' web server does when it starts again
+        handlers[0].socket.shutdown(socket.SHUT_RDWR)
+        async with asyncio.timeout(5):
+            while api.connected():
+                await asyncio.sleep(0.01)
+
+        assert not api._ws.closed
+        assert await api.connect()
+        assert await api.query("system.info") == "system.info"
+        assert len(handlers) == 2
+        await api.disconnect()
+
+    _run_real(scenario)
 
 
 def test_session_stays_open():
